@@ -1,0 +1,2012 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1f6feb">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>חי — מערכת ניטור נוכחות</title>
+  <link rel="manifest" href="manifest.json">
+  <script src="/socket.io/socket.io.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:       #0d1117;
+      --surface:  #161b22;
+      --card:     #1c2128;
+      --border:   #21262d;
+      --border2:  #30363d;
+      --accent:   #1f6feb;
+      --accent2:  #1a56c4;
+      --green:    #2ea043;
+      --green2:   #238636;
+      --amber:    #d29922;
+      --red:      #da3633;
+      --text:     #c9d1d9;
+      --text2:    #8b949e;
+      --text3:    #484f58;
+      --radius:   6px;
+      --radius2:  10px;
+    }
+
+    html, body { height: 100%; background: var(--bg); }
+    body {
+      color: var(--text);
+      font-family: -apple-system, 'Segoe UI', system-ui, Arial, sans-serif;
+      font-size: 14px; line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .screen { display: flex; flex-direction: column; min-height: 100dvh; }
+    .screen.hidden { display: none !important; }
+
+    /* ── Top bar ── */
+    .topbar {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 0 16px;
+      height: 54px;
+      display: flex; align-items: center; justify-content: space-between;
+      flex-shrink: 0;
+      position: sticky; top: 0; z-index: 10;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand-mark {
+      width: 30px; height: 30px; border-radius: var(--radius);
+      background: var(--accent); color: #fff;
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 800; font-size: 13px; letter-spacing: -0.5px;
+      flex-shrink: 0;
+    }
+    .brand-name { font-weight: 600; font-size: 14px; color: var(--text); }
+    .brand-sub  { font-size: 11px; color: var(--text2); margin-top: 0; }
+
+    .topbar-actions { display: flex; align-items: center; gap: 6px; }
+    .conn-pill {
+      display: flex; align-items: center; gap: 5px;
+      padding: 3px 10px; border-radius: 20px;
+      border: 1px solid var(--border2);
+      font-size: 11px; color: var(--text2);
+      background: var(--bg);
+    }
+    .conn-dot {
+      width: 7px; height: 7px; border-radius: 50%;
+      background: var(--text3); flex-shrink: 0;
+      transition: background 0.4s, box-shadow 0.4s;
+    }
+    .conn-dot.live { background: var(--green); box-shadow: 0 0 5px rgba(46,160,67,0.6); }
+    .conn-dot.err  { background: var(--red); }
+
+    .icon-btn {
+      width: 32px; height: 32px; border-radius: var(--radius);
+      background: var(--bg); border: 1px solid var(--border2);
+      color: var(--text2); cursor: pointer; font-size: 15px;
+      display: flex; align-items: center; justify-content: center;
+      transition: background 0.15s, color 0.15s, border-color 0.15s;
+    }
+    .icon-btn:hover { background: var(--card); color: var(--text); border-color: var(--text3); }
+
+    /* ══════════════════════════════════════════════
+       SCREEN: כניסה
+    ══════════════════════════════════════════════ */
+    #screen-auth {
+      align-items: center; justify-content: center;
+      padding: 24px 16px;
+    }
+    .auth-card {
+      width: 100%; max-width: 380px;
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius2); overflow: hidden;
+    }
+    .auth-header {
+      padding: 24px 24px 18px;
+      border-bottom: 1px solid var(--border);
+      text-align: center;
+    }
+    .auth-logo {
+      width: 56px; height: 56px; border-radius: 14px;
+      background: var(--accent); margin: 0 auto 14px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 26px; font-weight: 800; color: #fff;
+    }
+    .auth-title { font-size: 17px; font-weight: 600; }
+    .auth-sub { font-size: 12px; color: var(--text2); margin-top: 4px; }
+
+    .auth-body { padding: 20px 22px; display: flex; flex-direction: column; gap: 14px; }
+
+    .photo-row { display: flex; align-items: center; gap: 12px; }
+    .photo-thumb {
+      width: 42px; height: 42px; border-radius: 50%;
+      border: 1.5px solid var(--border2);
+      background: var(--card); overflow: hidden; flex-shrink: 0;
+      cursor: pointer; display: flex; align-items: center; justify-content: center;
+      font-size: 19px; color: var(--text3);
+      transition: border-color 0.2s;
+    }
+    .photo-thumb:hover { border-color: var(--accent); }
+    .photo-thumb img { width: 100%; height: 100%; object-fit: cover; }
+    .photo-hint { font-size: 12px; color: var(--text2); line-height: 1.5; }
+    .photo-hint a { color: var(--accent); cursor: pointer; }
+
+    .field { display: flex; flex-direction: column; gap: 5px; }
+    .field-lbl { font-size: 12px; font-weight: 500; color: var(--text2); }
+    .field-inp {
+      padding: 8px 12px; width: 100%;
+      background: var(--bg); border: 1px solid var(--border2);
+      border-radius: var(--radius); color: var(--text);
+      font-size: 14px; font-family: inherit; direction: rtl;
+      outline: none; transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    .field-inp:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(31,111,235,0.12); }
+    .field-inp::placeholder { color: var(--text3); }
+
+    .hr-divider {
+      display: flex; align-items: center; gap: 10px;
+      color: var(--text3); font-size: 12px;
+    }
+    .hr-divider::before, .hr-divider::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+
+    .btn { width: 100%; padding: 9px 14px; border-radius: var(--radius); font-family: inherit; font-size: 14px; font-weight: 500; cursor: pointer; transition: background 0.15s; border: none; display: flex; align-items: center; justify-content: center; gap: 6px; }
+    .btn:disabled { opacity: 0.5; cursor: default; }
+    .btn-primary { background: var(--accent); color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: var(--accent2); }
+    .btn-secondary { background: var(--card); color: var(--text); border: 1px solid var(--border2); }
+    .btn-secondary:hover:not(:disabled) { background: var(--surface); border-color: var(--text3); }
+
+    .manual-join { display: none; flex-direction: column; gap: 8px; }
+    .text-link { font-size: 12px; color: var(--text2); cursor: pointer; text-align: center; }
+    .text-link:hover { color: var(--accent); }
+
+    /* ══════════════════════════════════════════════
+       SCREEN: סריקת QR
+    ══════════════════════════════════════════════ */
+    #screen-scan { background: var(--bg); }
+    .scan-body { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px 20px; gap: 18px; }
+    .scan-hint { font-size: 13px; color: var(--text2); text-align: center; }
+    .scan-viewport {
+      width: min(280px, 80vw); aspect-ratio: 1;
+      border: 2px solid var(--accent); border-radius: var(--radius);
+      overflow: hidden; position: relative; background: #000;
+    }
+    #scan-video { width: 100%; display: block; }
+    #scan-canvas { display: none; }
+    .scan-reticle {
+      position: absolute; inset: 0;
+      display: flex; align-items: center; justify-content: center;
+      pointer-events: none;
+    }
+    .scan-reticle-inner {
+      width: 55%; height: 55%;
+      border: 2px solid rgba(31,111,235,0.7);
+      border-radius: 4px;
+      box-shadow: 0 0 0 9999px rgba(0,0,0,0.4);
+      animation: reticlePulse 2s ease-in-out infinite;
+    }
+    @keyframes reticlePulse { 0%,100%{border-color:rgba(31,111,235,0.7)} 50%{border-color:rgba(31,111,235,1)} }
+    .scan-manual-wrap { width: 100%; max-width: 280px; display: flex; flex-direction: column; gap: 8px; }
+
+    /* ══════════════════════════════════════════════
+       SCREEN: ראשי
+    ══════════════════════════════════════════════ */
+    #screen-main { background: var(--bg); }
+    .main-scroll { flex: 1; overflow-y: auto; padding: 14px 14px 110px; display: flex; flex-direction: column; gap: 14px; }
+
+    /* My status row */
+    .my-row {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius2); padding: 12px 14px;
+      display: flex; align-items: center; gap: 12px;
+    }
+    .my-avatar {
+      width: 40px; height: 40px; border-radius: 50%;
+      border: 2px solid var(--accent); overflow: hidden; flex-shrink: 0;
+      cursor: pointer; background: var(--card);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 17px; color: var(--text3);
+    }
+    .my-avatar img { width: 100%; height: 100%; object-fit: cover; }
+    .my-info { flex: 1; min-width: 0; }
+    .my-name { font-weight: 600; font-size: 14px; }
+    .my-meta { font-size: 11px; color: var(--text2); margin-top: 1px; }
+    .status-badge {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 2px 8px; border-radius: 20px; font-size: 11px; font-weight: 500; margin-top: 5px;
+    }
+    .badge-ok   { background: rgba(46,160,67,0.15); color: #3fb950; border: 1px solid rgba(46,160,67,0.3); }
+    .badge-late { background: rgba(210,153,34,0.12); color: var(--amber); border: 1px solid rgba(210,153,34,0.3); }
+    .badge-none { background: rgba(139,148,158,0.08); color: var(--text2); border: 1px solid var(--border2); }
+    .badge-dot  { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+
+    /* Stats bar */
+    .stats-bar {
+      display: flex; gap: 8px;
+    }
+    .stat {
+      flex: 1; background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 10px 12px;
+      display: flex; flex-direction: column; gap: 2px;
+    }
+    .stat-num { font-size: 22px; font-weight: 700; line-height: 1; }
+    .stat-lbl { font-size: 11px; color: var(--text2); }
+    .c-green { color: #3fb950; }
+    .c-amber { color: var(--amber); }
+    .c-blue  { color: #58a6ff; }
+
+    /* Section */
+    .section-head {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 2px 2px;
+    }
+    .section-lbl { font-size: 12px; font-weight: 600; color: var(--text2); letter-spacing: 0.3px; text-transform: uppercase; }
+    .section-act { font-size: 12px; color: var(--accent); cursor: pointer; }
+    .section-act:hover { text-decoration: underline; }
+
+    /* Member list */
+    .member-list { display: flex; flex-direction: column; gap: 1px; border-radius: var(--radius2); overflow: hidden; border: 1px solid var(--border); }
+
+    .member-item {
+      background: var(--surface); padding: 10px 14px;
+      display: flex; align-items: center; gap: 10px;
+      position: relative; overflow: hidden;
+      transition: background 0.2s;
+      border-bottom: 1px solid var(--border);
+    }
+    .member-item:last-child { border-bottom: none; }
+
+    /* HOLD FILL — live broadcast layer */
+    .member-item .hold-fill {
+      position: absolute; top: 0; right: 0; /* RTL */
+      height: 100%; width: 0;
+      pointer-events: none; z-index: 0;
+      transition: none;
+    }
+    .member-item .hold-fill.spring-back {
+      transition: width 0.35s cubic-bezier(0.22, 1, 0.36, 1) !important;
+    }
+
+    /* Flash green on confirm */
+    @keyframes confirmFlash {
+      0%  { background: rgba(46,160,67,0.22); }
+      100%{ background: transparent; }
+    }
+    .member-item.confirmed { animation: confirmFlash 1.2s ease-out forwards; }
+
+    /* Avatar wrap with ring */
+    .m-avatar-wrap { position: relative; flex-shrink: 0; z-index: 1; }
+    .m-avatar {
+      width: 34px; height: 34px; border-radius: 50%;
+      border: 1.5px solid var(--border2);
+      background: var(--card); overflow: hidden;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 13px; font-weight: 600; color: var(--text2);
+    }
+    .m-avatar img { width: 100%; height: 100%; object-fit: cover; }
+    /* SVG ring */
+    .m-avatar-wrap svg {
+      position: absolute; inset: -4px;
+      width: calc(100% + 8px); height: calc(100% + 8px);
+      transform: rotate(-90deg); pointer-events: none;
+    }
+    .ring-bg { fill: none; stroke: var(--border); stroke-width: 2.5; }
+    .ring-fill {
+      fill: none; stroke-width: 2.5;
+      stroke-dasharray: 132;
+      transition: stroke-dashoffset 1.4s ease, stroke 0.6s;
+    }
+    .m-online-dot {
+      position: absolute; bottom: 0; left: 0;
+      width: 10px; height: 10px; border-radius: 50%;
+      border: 2px solid var(--surface);
+    }
+    .dot-live { background: var(--green); }
+    .dot-late { background: var(--amber); }
+    .dot-gone { background: var(--text3); }
+
+    .m-info { flex: 1; min-width: 0; z-index: 1; }
+    .m-name { font-size: 13px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .m-sub { font-size: 11px; color: var(--text2); margin-top: 1px; display: flex; align-items: center; gap: 5px; }
+
+    /* Live confirming label */
+    .confirming-label {
+      font-size: 10px; color: var(--green); font-weight: 600;
+      letter-spacing: 0.3px; display: none;
+    }
+    .member-item.confirming .confirming-label { display: inline; }
+
+    .m-time { font-size: 11px; color: var(--text2); flex-shrink: 0; z-index: 1; }
+
+    /* Hold progress ring on avatar during live confirm */
+    .m-avatar-wrap .hold-ring {
+      position: absolute; inset: -4px;
+      width: calc(100% + 8px); height: calc(100% + 8px);
+      transform: rotate(-90deg); pointer-events: none;
+      z-index: 2; opacity: 0; transition: opacity 0.2s;
+    }
+    .m-avatar-wrap .hold-ring circle {
+      fill: none; stroke: var(--green); stroke-width: 2.5;
+      stroke-dasharray: 132; stroke-dashoffset: 132;
+      stroke-linecap: round;
+      transition: none;
+    }
+    .member-item.confirming .m-avatar-wrap .hold-ring { opacity: 1; }
+
+    .empty-list {
+      background: var(--surface); border: 1px dashed var(--border2);
+      border-radius: var(--radius2); padding: 32px 16px; text-align: center;
+    }
+    .empty-icon-big { font-size: 28px; margin-bottom: 8px; }
+    .empty-txt { font-size: 13px; color: var(--text2); line-height: 1.6; }
+
+    /* ── CTA ── */
+    .cta-bar {
+      position: fixed; bottom: 0; left: 0; right: 0; z-index: 20;
+      padding: 12px 14px calc(12px + env(safe-area-inset-bottom));
+      background: linear-gradient(to top, var(--bg) 55%, transparent);
+    }
+
+    /* Hold-to-confirm button */
+    .hold-btn {
+      width: 100%; height: 52px;
+      background: transparent; border: none;
+      border-radius: var(--radius); font-family: inherit;
+      font-size: 15px; font-weight: 600; color: #fff;
+      cursor: pointer; position: relative; overflow: hidden;
+      user-select: none; -webkit-user-select: none;
+      touch-action: none;
+    }
+    .hold-btn:disabled { cursor: default; }
+    /* base bg */
+    .hold-btn::after {
+      content: ''; position: absolute; inset: 0; border-radius: var(--radius);
+      background: var(--accent); z-index: 0;
+    }
+    /* fill layer */
+    .hold-btn .hb-fill {
+      position: absolute; top: 0; right: 0;
+      height: 100%; width: 0; z-index: 1;
+      border-radius: var(--radius); pointer-events: none;
+    }
+    .hold-btn .hb-fill.spring { transition: width 0.3s cubic-bezier(0.22,1,0.36,1) !important; }
+    /* label */
+    .hold-btn .hb-label {
+      position: relative; z-index: 2;
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+    }
+    /* dots */
+    .hb-dots span {
+      display: inline-block; width: 5px; height: 5px; border-radius: 50%;
+      background: rgba(255,255,255,0.75);
+      animation: dotBounce 0.5s ease-in-out infinite;
+    }
+    .hb-dots span:nth-child(2) { animation-delay: 0.12s; }
+    .hb-dots span:nth-child(3) { animation-delay: 0.24s; }
+    @keyframes dotBounce { 0%,100%{transform:translateY(0);opacity:0.6} 50%{transform:translateY(-3px);opacity:1} }
+
+    @keyframes confirmPop { 0%{transform:scale(1)} 30%{transform:scale(1.02)} 70%{transform:scale(0.99)} 100%{transform:scale(1)} }
+    .hold-btn.pop { animation: confirmPop 0.35s ease; }
+
+    .hold-btn .hb-spinner {
+      display: inline-block; width: 15px; height: 15px;
+      border: 2px solid rgba(255,255,255,0.25); border-top-color: #fff;
+      border-radius: 50%; animation: spin 0.6s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── QR Modal ── */
+    .modal-bg {
+      position: fixed; inset: 0; z-index: 50;
+      background: rgba(1,4,9,0.75);
+      display: flex; align-items: flex-end; justify-content: center;
+    }
+    .modal-bg.hidden { display: none; }
+    .modal-sheet {
+      width: 100%; max-width: 480px;
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 14px 14px 0 0;
+      padding: 16px 20px calc(20px + env(safe-area-inset-bottom));
+      display: flex; flex-direction: column; gap: 14px;
+    }
+    .modal-handle { width: 32px; height: 4px; background: var(--border2); border-radius: 2px; margin: 0 auto -2px; }
+    .modal-title { font-size: 15px; font-weight: 600; text-align: center; }
+    .qr-wrap { display: flex; justify-content: center; }
+    .qr-wrap img { width: 200px; height: 200px; border: 1px solid var(--border); border-radius: var(--radius); display: block; }
+    .code-box { background: var(--bg); border: 1px solid var(--border2); border-radius: var(--radius); padding: 12px; text-align: center; }
+    .code-lbl { font-size: 11px; color: var(--text2); margin-bottom: 4px; }
+    .code-val { font-size: 24px; font-weight: 700; letter-spacing: 6px; color: var(--accent); font-variant-numeric: tabular-nums; }
+    .modal-note { font-size: 12px; color: var(--text2); text-align: center; line-height: 1.6; }
+
+    /* ── Toast ── */
+    #toast {
+      position: fixed; bottom: 84px; left: 50%;
+      transform: translateX(-50%) translateY(8px);
+      background: var(--card); border: 1px solid var(--border2);
+      border-radius: 20px; padding: 7px 16px;
+      font-size: 12px; color: var(--text);
+      opacity: 0; transition: opacity 0.2s, transform 0.2s;
+      pointer-events: none; z-index: 100; white-space: nowrap;
+    }
+    #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    #toast.ok  { border-color: var(--green); color: #3fb950; }
+    #toast.err { border-color: var(--red); color: #f85149; }
+
+    #file-input { display: none; }
+
+    /* ── Red Alert Overlay ── */
+    #red-alert-overlay {
+      position: fixed; inset: 0; z-index: 300;
+      background: #b80000;
+      display: flex; flex-direction: column;
+      align-items: center; padding: 32px 20px 24px;
+      direction: rtl; overflow-y: auto;
+      animation: redAlertIn 0.3s ease-out;
+    }
+    #red-alert-overlay.hidden { display: none; }
+    @keyframes redAlertIn {
+      0%   { transform: scale(1.04); opacity: 0; }
+      100% { transform: scale(1);    opacity: 1; }
+    }
+    .ra-siren { font-size: 52px; animation: sirenPulse 0.6s ease-in-out infinite; margin-bottom: 4px; }
+    @keyframes sirenPulse { 0%,100%{transform:scale(1)} 50%{transform:scale(1.15)} }
+    .ra-title { font-size: 30px; font-weight: 900; color: #fff; text-align: center; line-height: 1.2; }
+    .ra-sub   { font-size: 15px; color: rgba(255,255,255,0.85); text-align: center; margin: 6px 0 16px; }
+    .ra-cities {
+      width: 100%; max-width: 420px;
+      background: rgba(0,0,0,0.25); border-radius: 8px;
+      padding: 10px 14px; margin-bottom: 14px;
+      max-height: 220px; overflow-y: auto;
+    }
+    .ra-city { font-size: 15px; color: #fff; padding: 4px 0; border-bottom: 1px solid rgba(255,255,255,0.12); }
+    .ra-city:last-child { border-bottom: none; }
+    .ra-instruction { font-size: 18px; font-weight: 700; color: #fff; text-align: center; margin: 8px 0 20px; }
+    .ra-dismiss {
+      padding: 10px 32px; background: rgba(255,255,255,0.18);
+      border: 1px solid rgba(255,255,255,0.35); border-radius: 24px;
+      color: #fff; font-size: 14px; cursor: pointer; font-family: inherit;
+    }
+    .ra-countdown { font-size: 12px; color: rgba(255,255,255,0.6); margin-top: 8px; }
+
+    /* ── SOS Button ── */
+    .sos-btn {
+      width: 52px; height: 52px; border-radius: 50%;
+      background: var(--red); border: none; cursor: pointer;
+      color: #fff; font-size: 13px; font-weight: 800; letter-spacing: 0.5px;
+      flex-shrink: 0;
+      position: relative; overflow: visible;
+      box-shadow: 0 0 0 0 rgba(218,54,51,0.4);
+      animation: sosPulse 2.5s ease-in-out infinite;
+      user-select: none; -webkit-user-select: none;
+      touch-action: none;
+    }
+    .sos-btn.holding { animation: none; box-shadow: 0 0 0 12px rgba(218,54,51,0.25); }
+    @keyframes sosPulse {
+      0%,100% { box-shadow: 0 0 0 0 rgba(218,54,51,0.5); }
+      60%      { box-shadow: 0 0 0 10px rgba(218,54,51,0); }
+    }
+    .sos-ring {
+      position: absolute; inset: -4px;
+      border-radius: 50%; pointer-events: none;
+    }
+    .sos-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+    .sos-ring circle {
+      fill: none; stroke: rgba(255,255,255,0.6); stroke-width: 3;
+      stroke-dasharray: 188; stroke-dashoffset: 188;
+      stroke-linecap: round; transition: none;
+    }
+
+    /* ── SOS Overlay ── */
+    #sos-overlay {
+      position: fixed; inset: 0; z-index: 200;
+      background: rgba(180, 20, 20, 0.96);
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      gap: 16px; direction: rtl;
+      animation: sosFlash 0.4s ease-out;
+    }
+    #sos-overlay.hidden { display: none; }
+    @keyframes sosFlash {
+      0%   { background: rgba(255,50,50,1); }
+      100% { background: rgba(180,20,20,0.96); }
+    }
+    .sos-overlay-icon { font-size: 64px; }
+    .sos-overlay-title { font-size: 28px; font-weight: 800; color: #fff; }
+    .sos-overlay-sub { font-size: 16px; color: rgba(255,255,255,0.8); }
+    .sos-overlay-dismiss {
+      margin-top: 24px; padding: 10px 28px;
+      background: rgba(255,255,255,0.15); border: 1px solid rgba(255,255,255,0.3);
+      border-radius: 24px; color: #fff; font-size: 14px; cursor: pointer;
+      font-family: inherit;
+    }
+
+    /* ── History Sheet ── */
+    #history-sheet-bg {
+      position: fixed; inset: 0; z-index: 50;
+      background: rgba(1,4,9,0.75);
+      display: flex; align-items: flex-end; justify-content: center;
+    }
+    #history-sheet-bg.hidden { display: none; }
+    .history-sheet {
+      width: 100%; max-width: 480px;
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 14px 14px 0 0;
+      padding: 16px 20px calc(20px + env(safe-area-inset-bottom));
+      max-height: 70dvh; display: flex; flex-direction: column; gap: 12px;
+    }
+    .history-title { font-size: 15px; font-weight: 600; text-align: center; }
+    .history-list { overflow-y: auto; display: flex; flex-direction: column; gap: 1px; border-radius: var(--radius); overflow: hidden; border: 1px solid var(--border); }
+    .history-row {
+      background: var(--card); padding: 10px 14px;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    .history-row:last-child { border-bottom: none; }
+    .history-msg { font-size: 13px; color: var(--text); flex: 1; }
+    .history-msg.empty { color: var(--text3); font-style: italic; }
+    .history-time { font-size: 11px; color: var(--text2); flex-shrink: 0; }
+    .history-empty { padding: 32px; text-align: center; font-size: 13px; color: var(--text2); }
+
+    /* ── Alert threshold banner ── */
+    .alert-banner {
+      display: flex; align-items: center; gap: 8px;
+      padding: 8px 14px;
+      background: rgba(210,153,34,0.12);
+      border-bottom: 1px solid rgba(210,153,34,0.35);
+      font-size: 12px; color: var(--amber);
+      flex-shrink: 0;
+      transition: max-height 0.3s ease, opacity 0.3s ease;
+    }
+    .alert-banner.hidden { display: none; }
+    .alert-banner.critical {
+      background: rgba(218,54,51,0.12);
+      border-bottom-color: rgba(218,54,51,0.35);
+      color: #f85149;
+    }
+    .alert-banner-icon { font-size: 14px; flex-shrink: 0; }
+    .alert-banner-txt { flex: 1; }
+
+    /* ── Radio Player ── */
+    #radio-bar {
+      background: rgba(31,111,235,0.07);
+      border-bottom: 1px solid rgba(31,111,235,0.18);
+      padding: 8px 14px;
+      display: flex; align-items: center; gap: 8px;
+      flex-shrink: 0; direction: rtl;
+    }
+    #radio-bar.hidden { display: none; }
+    #r-stns { display: flex; gap: 4px; overflow-x: auto; flex: 1; min-width: 0; }
+    .r-stn {
+      padding: 3px 10px; border-radius: 12px;
+      border: 1px solid var(--border2);
+      background: var(--bg); color: var(--text2);
+      font-size: 12px; font-family: inherit; cursor: pointer;
+      white-space: nowrap; flex-shrink: 0;
+      transition: background 0.15s, color 0.15s;
+    }
+    .r-stn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+    #r-status { font-size: 11px; color: var(--text2); flex-shrink: 0; }
+    #r-play-btn {
+      width: 32px; height: 32px; border-radius: var(--radius);
+      background: var(--accent); border: none; cursor: pointer;
+      color: #fff; font-size: 15px;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0; transition: background 0.15s;
+    }
+    #r-play-btn:hover { background: var(--accent2); }
+
+    /* ── Ping reminder banner ── */
+    #reminder-banner {
+      display: flex; align-items: center; gap: 8px;
+      padding: 8px 14px;
+      background: rgba(31,111,235,0.10);
+      border-bottom: 1px solid rgba(31,111,235,0.25);
+      font-size: 12px; color: #58a6ff;
+      flex-shrink: 0; direction: rtl;
+    }
+    #reminder-banner.hidden { display: none; }
+    #reminder-banner-txt { flex: 1; }
+    .reminder-confirm-btn {
+      padding: 3px 10px; border-radius: 12px;
+      background: var(--accent); border: none; color: #fff;
+      font-size: 12px; font-family: inherit; cursor: pointer;
+    }
+
+    /* ── Screen: ממתין לאישור ── */
+    #screen-pending {
+      align-items: center; justify-content: center;
+      padding: 32px 24px; text-align: center; gap: 16px;
+    }
+    .pending-icon { font-size: 52px; line-height: 1; }
+    .pending-title { font-size: 20px; font-weight: 700; color: var(--text); }
+    .pending-sub { font-size: 14px; color: var(--text2); line-height: 1.6; }
+
+    /* ── Pending member cards (owner view) ── */
+    .pending-section { display: flex; flex-direction: column; gap: 1px; }
+    .pending-card {
+      background: rgba(210,153,34,0.07);
+      border: 1px solid rgba(210,153,34,0.25);
+      border-radius: var(--radius); padding: 10px 14px;
+      display: flex; align-items: center; gap: 10px;
+      margin-bottom: 1px;
+    }
+    .pending-card-avatar {
+      width: 34px; height: 34px; border-radius: 50%;
+      background: var(--card); overflow: hidden; flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 13px; font-weight: 600; color: var(--text2);
+    }
+    .pending-card-avatar img { width: 100%; height: 100%; object-fit: cover; }
+    .pending-card-name { flex: 1; font-size: 14px; font-weight: 500; }
+    .pending-card-tag { font-size: 11px; color: var(--amber); }
+    .btn-approve {
+      padding: 4px 12px; border-radius: var(--radius);
+      background: var(--green); border: none; color: #fff;
+      font-size: 12px; font-family: inherit; cursor: pointer;
+      transition: background 0.15s;
+    }
+    .btn-approve:hover { background: var(--green2); }
+    .btn-deny {
+      padding: 4px 10px; border-radius: var(--radius);
+      background: var(--card); border: 1px solid var(--border2);
+      color: var(--red); font-size: 12px; font-family: inherit; cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+<input type="file" id="file-input" accept="image/*" capture="environment">
+<div id="toast"></div>
+
+<!-- ════════════════════════════════════════════
+     SCREEN: כניסה
+═══════════════════════════════════════════════ -->
+<div id="screen-auth" class="screen">
+  <div style="flex:1;display:flex;align-items:center;justify-content:center;padding:24px 16px;">
+    <div class="auth-card">
+      <div class="auth-header">
+        <div class="auth-logo">חי</div>
+        <div class="auth-title">מערכת ניטור נוכחות</div>
+        <div class="auth-sub">בדיקת סטטוס קבוצתית בזמן אמת</div>
+      </div>
+      <div class="auth-body">
+
+        <div class="photo-row">
+          <div class="photo-thumb" id="auth-thumb" onclick="triggerCamera('auth')">
+            <span id="auth-thumb-icon">👤</span>
+          </div>
+          <div class="photo-hint">תמונת פרופיל <span style="color:var(--text3)">(אופציונלי)</span><br>
+            <a onclick="triggerCamera('auth')">בחר תמונה</a></div>
+        </div>
+
+        <div class="field">
+          <div class="field-lbl">שם מלא</div>
+          <input class="field-inp" id="auth-name" placeholder="הכנס שם" maxlength="30" autocomplete="off">
+        </div>
+
+        <button class="btn btn-primary" onclick="doCreateGroup()">צור קבוצה חדשה</button>
+
+        <div class="hr-divider">או</div>
+
+        <button class="btn btn-secondary" onclick="goScan()">📷 הצטרף דרך קוד QR</button>
+
+        <div class="manual-join" id="manual-join">
+          <div class="field">
+            <div class="field-lbl">קוד הצטרפות</div>
+            <input class="field-inp" id="auth-code" placeholder="הכנס קוד" maxlength="10"
+              style="direction:ltr;text-align:center;letter-spacing:5px;font-weight:700;font-size:16px;">
+          </div>
+          <button class="btn btn-secondary" onclick="doJoinByCode()">הצטרף לקבוצה →</button>
+        </div>
+
+        <div class="text-link" onclick="toggleManual()">הזנת קוד ידנית</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════════
+     SCREEN: סריקת QR
+═══════════════════════════════════════════════ -->
+<div id="screen-scan" class="screen hidden">
+  <div class="topbar">
+    <div class="brand">
+      <div class="brand-mark">חי</div>
+      <div><div class="brand-name">סריקת קוד QR</div></div>
+    </div>
+    <button class="icon-btn" onclick="stopScan()">✕</button>
+  </div>
+  <div class="scan-body">
+    <div class="scan-hint">כוון את המצלמה לקוד QR שקיבלת</div>
+    <div class="scan-viewport">
+      <video id="scan-video" autoplay muted playsinline></video>
+      <canvas id="scan-canvas"></canvas>
+      <div class="scan-reticle"><div class="scan-reticle-inner"></div></div>
+    </div>
+    <div class="scan-manual-wrap">
+      <div class="field-lbl" style="text-align:center;color:var(--text3)">לא מצליח לסרוק?</div>
+      <input class="field-inp" id="scan-code-input" placeholder="הזן קוד ידנית" maxlength="10"
+        style="direction:ltr;text-align:center;letter-spacing:5px;font-weight:700;font-size:16px;">
+      <button class="btn btn-secondary" onclick="doJoinFromScan()">הצטרף →</button>
+    </div>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════════
+     SCREEN: ממתין לאישור
+═══════════════════════════════════════════════ -->
+<div id="screen-pending" class="screen hidden">
+  <div class="pending-icon">⏳</div>
+  <div class="pending-title">ממתין לאישור</div>
+  <div class="pending-sub" id="pending-sub-txt">
+    בעל הקבוצה יאשר את ההצטרפות שלך בקרוב.<br>
+    <span style="font-size:12px;color:var(--text3);">הדף ימשיך אוטומטית כשיאושר.</span>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════════
+     SCREEN: מסך ראשי
+═══════════════════════════════════════════════ -->
+<div id="screen-main" class="screen hidden">
+  <div class="topbar">
+    <div class="brand">
+      <div class="brand-mark">חי</div>
+      <div>
+        <div class="brand-name">ניטור נוכחות</div>
+        <div class="brand-sub" id="main-cell-label">קבוצה: —</div>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <div class="conn-pill">
+        <div class="conn-dot" id="conn-dot"></div>
+        <span id="conn-text">מנותק</span>
+      </div>
+      <button class="icon-btn" id="radio-topbtn" onclick="radioToggle()" title="רדיו חי">📻</button>
+      <button class="icon-btn" onclick="openQrModal()" title="קוד הצטרפות">⊞</button>
+      <button class="icon-btn" onclick="showScreen('screen-auth')" title="הגדרות">⚙</button>
+    </div>
+  </div>
+
+  <!-- Alert threshold banner -->
+  <div id="alert-banner" class="alert-banner hidden">
+    <span class="alert-banner-icon">⚠</span>
+    <span class="alert-banner-txt" id="alert-banner-txt"></span>
+  </div>
+
+  <!-- Ping reminder banner -->
+  <div id="reminder-banner" class="hidden">
+    <span>🔔</span>
+    <span id="reminder-banner-txt">זמן לאשר נוכחות!</span>
+    <button class="reminder-confirm-btn" onclick="onHoldComplete()">אשר עכשיו ✓</button>
+  </div>
+
+  <!-- Radio Player -->
+  <div id="radio-bar" class="hidden">
+    <span style="font-size:16px;flex-shrink:0;">📻</span>
+    <div id="r-stns"></div>
+    <span id="r-status"></span>
+    <button id="r-play-btn" onclick="radioPlayToggle()" title="נגן / עצור">▶</button>
+    <button class="icon-btn" onclick="radioClose()" title="סגור רדיו" style="width:28px;height:28px;font-size:11px;">✕</button>
+  </div>
+
+  <div class="main-scroll">
+
+    <!-- My card -->
+    <div class="my-row">
+      <div class="my-avatar" id="my-av-el" onclick="triggerCamera('main')">
+        <span id="my-av-icon">👤</span>
+      </div>
+      <div class="my-info">
+        <div class="my-name" id="my-name-el">—</div>
+        <div class="my-meta" id="my-meta-el">קבוצה: —</div>
+        <div class="status-badge badge-none" id="my-badge">
+          <span class="badge-dot"></span>
+          <span id="my-badge-txt">ממתין לדיווח</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Stats -->
+    <div class="stats-bar">
+      <div class="stat"><div class="stat-num c-green" id="st-live">0</div><div class="stat-lbl">פעיל</div></div>
+      <div class="stat"><div class="stat-num c-amber" id="st-late">0</div><div class="stat-lbl">מאחר</div></div>
+      <div class="stat"><div class="stat-num c-blue"  id="st-total">0</div><div class="stat-lbl">סה"כ</div></div>
+    </div>
+
+    <!-- Members -->
+    <div class="section-head">
+      <div class="section-lbl">חברי קבוצה</div>
+      <div class="section-act" onclick="openQrModal()">+ הזמן חבר</div>
+    </div>
+    <div id="member-list-wrap">
+      <div class="empty-list">
+        <div class="empty-icon-big">👥</div>
+        <div class="empty-txt">אין חברים בקבוצה עדיין<br>לחץ "הזמן חבר" לשיתוף</div>
+      </div>
+    </div>
+
+    <!-- Pending member requests (owner sees this) -->
+    <div id="pending-requests-wrap" style="display:none;">
+      <div class="section-head" style="margin-top:6px;">
+        <div class="section-lbl" style="color:var(--amber);">⏳ ממתינים לאישור</div>
+      </div>
+      <div id="pending-cards-list" class="pending-section"></div>
+    </div>
+
+  </div><!-- /main-scroll -->
+
+  <!-- CTA: Hold to confirm + SOS -->
+  <div class="cta-bar">
+    <div style="display:flex;gap:8px;margin-bottom:8px;">
+      <input class="field-inp" id="msg-input" placeholder="הוסף הודעה קצרה (אופציונלי)" maxlength="40"
+        style="flex:1;font-size:13px;padding:7px 11px;">
+    </div>
+    <div style="display:flex;gap:8px;align-items:center;">
+      <button class="hold-btn" id="hold-btn" style="flex:1;"
+        onpointerdown="holdStart(event)"
+        onpointerup="holdCancel()"
+        onpointerleave="holdCancel()"
+        onpointercancel="holdCancel()">
+        <div class="hb-fill" id="hb-fill"></div>
+        <div class="hb-label" id="hb-label">
+          <span id="hb-text">לחץ והחזק לאישור נוכחות</span>
+        </div>
+      </button>
+      <button class="sos-btn" id="sos-btn"
+        onpointerdown="sosHoldStart(event)"
+        onpointerup="sosHoldCancel()"
+        onpointerleave="sosHoldCancel()"
+        onpointercancel="sosHoldCancel()">
+        <div class="sos-ring"><svg viewBox="0 0 60 60"><circle cx="30" cy="30" r="28" id="sos-ring-circle"/></svg></div>
+        SOS
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- Red Alert Overlay -->
+<div id="red-alert-overlay" class="hidden" onclick="dismissRedAlert()">
+  <div class="ra-siren">🚨</div>
+  <div class="ra-title">צבע אדום!</div>
+  <div class="ra-sub" id="ra-sub"></div>
+  <div class="ra-instruction">היכנסו למרחב המוגן מיד!</div>
+  <div class="ra-cities" id="ra-cities"></div>
+  <button class="ra-dismiss" onclick="confirmSafeFromAlert(event)">✓ אני בסדר!</button>
+  <div class="ra-countdown" id="ra-countdown"></div>
+</div>
+
+<!-- SOS Overlay -->
+<div id="sos-overlay" class="hidden">
+  <div class="sos-overlay-icon">🚨</div>
+  <div class="sos-overlay-title">קריאת מצוקה!</div>
+  <div class="sos-overlay-sub" id="sos-overlay-sub">—</div>
+  <button class="sos-overlay-dismiss" onclick="dismissSos()">הבנתי — סגור</button>
+</div>
+
+<!-- History Sheet -->
+<div id="history-sheet-bg" class="hidden" onclick="closeHistorySheet(event)">
+  <div class="history-sheet">
+    <div class="modal-handle"></div>
+    <div class="history-title" id="history-title">היסטוריית אישורים</div>
+    <div id="history-list-wrap" class="history-list">
+      <div class="history-empty">טוען...</div>
+    </div>
+    <button class="btn btn-secondary" onclick="closeHistorySheet()">סגור</button>
+  </div>
+</div>
+
+<!-- QR Modal -->
+<div class="modal-bg hidden" id="qr-modal" onclick="closeQrModal(event)">
+  <div class="modal-sheet">
+    <div class="modal-handle"></div>
+    <div class="modal-title">הצטרפות לקבוצה</div>
+    <div class="qr-wrap">
+      <img id="qr-img" src="" alt="QR Code">
+    </div>
+    <div class="code-box">
+      <div class="code-lbl">קוד הצטרפות</div>
+      <div class="code-val" id="qr-code-val">——</div>
+    </div>
+    <div class="modal-note">שלח את הקוד לחברים או שיסרקו את קוד ה-QR</div>
+    <button class="btn btn-secondary" onclick="copyInvite()">📋 העתק לינק הזמנה</button>
+    <button class="btn btn-secondary" onclick="closeQrModal()">סגור</button>
+  </div>
+</div>
+
+<script>
+'use strict';
+// ─────────────────────────────────────────────
+// State
+// ─────────────────────────────────────────────
+const S = {
+  name: '', groupId: '', photo: null, lastPing: null,
+  socket: null, connected: false, camTarget: 'auth',
+  scanStream: null, scanRAF: null,
+  pingInterval: 480, reminderTimer: null,
+};
+
+// hold states keyed by member name: { progress, active }
+const holdStates = {};
+// track updatedAt per member to detect new confirmations
+const prevUpdatedAt = {};
+
+// ─────────────────────────────────────────────
+// Prefs
+// ─────────────────────────────────────────────
+function loadPrefs() {
+  S.name    = localStorage.getItem('c_name')  || '';
+  S.groupId = localStorage.getItem('c_group') || '';
+  S.photo   = localStorage.getItem('c_photo') || null;
+  S.lastPing= localStorage.getItem('c_ping')  || null;
+}
+function savePrefs() {
+  localStorage.setItem('c_name',  S.name);
+  localStorage.setItem('c_group', S.groupId);
+  if (S.photo)    localStorage.setItem('c_photo', S.photo);
+  if (S.lastPing) localStorage.setItem('c_ping',  S.lastPing);
+}
+
+// ─────────────────────────────────────────────
+// Screen routing
+// ─────────────────────────────────────────────
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.add('hidden'));
+  document.getElementById(id).classList.remove('hidden');
+}
+
+// ─────────────────────────────────────────────
+// Auth
+// ─────────────────────────────────────────────
+function getName() { return document.getElementById('auth-name').value.trim(); }
+
+async function doCreateGroup() {
+  const name = getName();
+  if (!name) { toast('נא להזין שם', 'err'); return; }
+  const res = await fetch('/api/new-group').then(r => r.json()).catch(() => null);
+  S.name = name;
+  S.groupId = res?.code || Math.random().toString(36).slice(2,8).toUpperCase();
+  savePrefs(); enterMain();
+}
+
+function goScan() {
+  const name = getName();
+  if (!name) { toast('נא להזין שם תחילה', 'err'); return; }
+  S.name = name;
+  showScreen('screen-scan');
+  startScan();
+}
+
+function toggleManual() {
+  const el = document.getElementById('manual-join');
+  el.style.display = el.style.display === 'flex' ? 'none' : 'flex';
+  if (el.style.display === 'flex') el.style.flexDirection = 'column';
+}
+
+function doJoinByCode() {
+  const name = getName();
+  const code = document.getElementById('auth-code').value.trim().toUpperCase();
+  if (!name) { toast('נא להזין שם', 'err'); return; }
+  if (!code) { toast('נא להזין קוד', 'err'); return; }
+  S.name = name; S.groupId = code;
+  savePrefs(); enterMain();
+}
+
+// ─────────────────────────────────────────────
+// QR Scan
+// ─────────────────────────────────────────────
+async function startScan() {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+    S.scanStream = stream;
+    const vid = document.getElementById('scan-video');
+    vid.srcObject = stream; vid.play();
+    scanLoop();
+  } catch { toast('לא ניתן לגשת למצלמה', 'err'); }
+}
+
+function scanLoop() {
+  const vid = document.getElementById('scan-video');
+  const cvs = document.getElementById('scan-canvas');
+  if (!vid.videoWidth) { S.scanRAF = requestAnimationFrame(scanLoop); return; }
+  cvs.width = vid.videoWidth; cvs.height = vid.videoHeight;
+  const ctx = cvs.getContext('2d');
+  ctx.drawImage(vid, 0, 0);
+  if (window.jsQR) {
+    const img = ctx.getImageData(0, 0, cvs.width, cvs.height);
+    const code = jsQR(img.data, img.width, img.height);
+    if (code?.data) { handleQrData(code.data); return; }
+  }
+  S.scanRAF = requestAnimationFrame(scanLoop);
+}
+
+function handleQrData(data) {
+  stopScan();
+  try {
+    const url = new URL(data);
+    const g = url.searchParams.get('g');
+    if (g) { S.groupId = g.toUpperCase(); savePrefs(); enterMain(); return; }
+  } catch {}
+  if (/^[A-F0-9]{4,10}$/i.test(data.trim())) {
+    S.groupId = data.trim().toUpperCase(); savePrefs(); enterMain();
+  } else {
+    toast('קוד לא תקין', 'err'); showScreen('screen-auth');
+  }
+}
+
+function doJoinFromScan() {
+  const code = document.getElementById('scan-code-input').value.trim().toUpperCase();
+  if (!code) { toast('נא להזין קוד', 'err'); return; }
+  stopScan(); S.groupId = code; savePrefs(); enterMain();
+}
+
+function stopScan() {
+  if (S.scanRAF) { cancelAnimationFrame(S.scanRAF); S.scanRAF = null; }
+  if (S.scanStream) { S.scanStream.getTracks().forEach(t => t.stop()); S.scanStream = null; }
+  showScreen('screen-auth');
+}
+
+// ─────────────────────────────────────────────
+// Main
+// ─────────────────────────────────────────────
+function enterMain() {
+  document.getElementById('my-name-el').textContent = S.name;
+  document.getElementById('my-meta-el').textContent = 'קבוצה: ' + S.groupId;
+  document.getElementById('main-cell-label').textContent = 'קבוצה: ' + S.groupId;
+  refreshMyAvatar();
+  refreshMyBadge();
+  showScreen('screen-main');
+  connectSocket();
+  loadGroupSettings();
+  // Delay push setup so UI is shown first
+  setTimeout(setupPushNotifications, 1500);
+}
+
+async function loadGroupSettings() {
+  try {
+    const settings = await fetch(`/api/group-settings?code=${encodeURIComponent(S.groupId)}`).then(r => r.json());
+    S.pingInterval = settings.pingInterval || 480;
+    startReminderTimer();
+  } catch {}
+}
+
+function startReminderTimer() {
+  if (S.reminderTimer) clearInterval(S.reminderTimer);
+  S.reminderTimer = setInterval(checkReminderNeeded, 60 * 1000);
+  checkReminderNeeded(); // run immediately
+}
+
+function checkReminderNeeded() {
+  if (!S.lastPing) return;
+  const minsAgo = (Date.now() - new Date(S.lastPing)) / 60000;
+  if (minsAgo >= S.pingInterval) {
+    const m = Math.round(minsAgo);
+    document.getElementById('reminder-banner-txt').textContent = `לא אישרת נוכחות מזה ${m} דקות — לחץ לאישור`;
+    document.getElementById('reminder-banner').classList.remove('hidden');
+  } else {
+    document.getElementById('reminder-banner').classList.add('hidden');
+  }
+}
+
+function hideReminderBanner() {
+  document.getElementById('reminder-banner').classList.add('hidden');
+}
+
+function refreshMyAvatar() {
+  const wrap = document.getElementById('my-av-el');
+  const icon = document.getElementById('my-av-icon');
+  if (S.photo) {
+    icon.style.display = 'none';
+    let img = wrap.querySelector('img');
+    if (!img) { img = document.createElement('img'); wrap.appendChild(img); }
+    img.src = S.photo;
+  } else {
+    icon.style.display = '';
+    const img = wrap.querySelector('img'); if (img) img.remove();
+  }
+}
+
+function refreshMyBadge() {
+  const badge = document.getElementById('my-badge');
+  const txt   = document.getElementById('my-badge-txt');
+  if (!S.lastPing) {
+    badge.className = 'status-badge badge-none';
+    txt.textContent = 'ממתין לדיווח'; return;
+  }
+  const mins = (Date.now() - new Date(S.lastPing)) / 60000;
+  if (mins < 60) {
+    badge.className = 'status-badge badge-ok';
+    txt.textContent = 'פעיל · ' + timeAgo(S.lastPing);
+  } else {
+    badge.className = 'status-badge badge-late';
+    txt.textContent = 'לא דיווח · ' + timeAgo(S.lastPing);
+  }
+}
+
+// ─────────────────────────────────────────────
+// Socket.io
+// ─────────────────────────────────────────────
+let _reconnectTimer = null;
+
+function connectSocket() {
+  if (S.socket) S.socket.disconnect();
+  S.socket = io({
+    reconnection: true,
+    reconnectionDelay: 1000,
+    reconnectionDelayMax: 10000,
+    reconnectionAttempts: Infinity,
+  });
+
+  S.socket.on('connect', () => {
+    S.connected = true;
+    if (_reconnectTimer) { clearTimeout(_reconnectTimer); _reconnectTimer = null; }
+    setConnStatus(true);
+    S.socket.emit('join', { groupId: S.groupId, name: S.name, photo: S.photo });
+  });
+
+  S.socket.on('disconnect', () => {
+    S.connected = false;
+    setConnStatus(false);
+  });
+
+  S.socket.on('reconnecting', (attempt) => {
+    const dot = document.getElementById('conn-dot');
+    const txt = document.getElementById('conn-text');
+    dot.className = 'conn-dot';
+    txt.textContent = `מתחבר מחדש... (${attempt})`;
+  });
+
+  S.socket.on('group_update', renderMembers);
+
+  S.socket.on('ping_ack', ({ ok, ts }) => {
+    if (ok) { S.lastPing = ts; savePrefs(); refreshMyBadge(); hideReminderBanner(); }
+  });
+
+  // ── Red alert (Pikud HaOref) ──
+  S.socket.on('red_alert', (alert) => showRedAlert(alert));
+  S.socket.on('alert_end', () => {
+    dismissRedAlert();
+    toast('✓ הסתיים האירוע — כל הבוא', 'ok');
+  });
+  S.socket.on('status_request', () => {
+    // Prompt user to confirm they're safe after alert
+    toast('⚠ אנא אשר נוכחות — לחץ והחזק', '');
+  });
+
+  // ── SOS ──
+  S.socket.on('sos', ({ name }) => {
+    showSosOverlay(name);
+    if (navigator.vibrate) navigator.vibrate([300, 100, 300, 100, 600]);
+  });
+
+  // ── Live hold broadcast from other members ──
+  S.socket.on('member_hold_start', ({ name }) => {
+    holdStates[name] = { progress: 0, active: true };
+    applyHoldToCard(name, 0, true);
+  });
+  S.socket.on('member_hold_progress', ({ name, progress }) => {
+    holdStates[name] = { progress, active: true };
+    applyHoldToCard(name, progress, true);
+  });
+  S.socket.on('member_hold_cancel', ({ name }) => {
+    holdStates[name] = { progress: 0, active: false };
+    applyHoldToCard(name, 0, false);
+  });
+
+  // ── Ping reminder ──
+  S.socket.on('ping_reminder', () => {
+    checkReminderNeeded();
+  });
+
+  // ── Member approval flow ──
+  S.socket.on('join_pending', () => {
+    showScreen('screen-pending');
+  });
+
+  S.socket.on('join_approved', () => {
+    enterMain();
+    toast('✓ ההצטרפות אושרה!', 'ok');
+  });
+
+  S.socket.on('join_denied', () => {
+    toast('ההצטרפות נדחתה על ידי בעל הקבוצה', 'err');
+    showScreen('screen-auth');
+  });
+
+  S.socket.on('pending_request', ({ name, photo }) => {
+    addPendingCard(name, photo);
+  });
+}
+
+function setConnStatus(on) {
+  document.getElementById('conn-dot').className = 'conn-dot' + (on ? ' live' : ' err');
+  document.getElementById('conn-text').textContent = on ? 'מחובר' : 'מנותק';
+}
+
+// ── Pending member cards (owner view) ──
+const _pendingShown = {};
+
+function addPendingCard(name, photo) {
+  if (_pendingShown[name]) return; // dedup
+  _pendingShown[name] = true;
+  const wrap = document.getElementById('pending-requests-wrap');
+  const list = document.getElementById('pending-cards-list');
+  wrap.style.display = 'block';
+
+  const card = document.createElement('div');
+  card.className = 'pending-card';
+  card.id = `pending-card-${name}`;
+
+  const av = document.createElement('div');
+  av.className = 'pending-card-avatar';
+  if (photo) { const img = document.createElement('img'); img.src = photo; av.appendChild(img); }
+  else av.textContent = name.slice(0, 2);
+
+  const info = document.createElement('div');
+  info.style.flex = '1';
+  info.innerHTML = `<div class="pending-card-name">${name}</div><div class="pending-card-tag">ממתין לאישור</div>`;
+
+  const approveBtn = document.createElement('button');
+  approveBtn.className = 'btn-approve';
+  approveBtn.textContent = '✓ אשר';
+  approveBtn.onclick = () => approveMember(name);
+
+  const denyBtn = document.createElement('button');
+  denyBtn.className = 'btn-deny';
+  denyBtn.textContent = '✕';
+  denyBtn.onclick = () => denyMember(name);
+
+  card.appendChild(av);
+  card.appendChild(info);
+  card.appendChild(approveBtn);
+  card.appendChild(denyBtn);
+  list.appendChild(card);
+}
+
+function removePendingCard(name) {
+  delete _pendingShown[name];
+  const card = document.getElementById(`pending-card-${name}`);
+  if (card) card.remove();
+  const list = document.getElementById('pending-cards-list');
+  if (!list.children.length) document.getElementById('pending-requests-wrap').style.display = 'none';
+}
+
+function approveMember(name) {
+  if (S.connected && S.socket)
+    S.socket.emit('approve_member', { groupId: S.groupId, name });
+  removePendingCard(name);
+}
+
+function denyMember(name) {
+  if (S.connected && S.socket)
+    S.socket.emit('deny_member', { groupId: S.groupId, name });
+  removePendingCard(name);
+}
+
+// ─────────────────────────────────────────────
+// SOS
+// ─────────────────────────────────────────────
+let _sosHolding = false, _sosRAF = null, _sosT0 = null;
+const SOS_MS = 1500;
+
+function sosHoldStart(e) {
+  const btn = document.getElementById('sos-btn');
+  e.preventDefault();
+  btn.setPointerCapture(e.pointerId);
+  _sosT0 = performance.now();
+  _sosHolding = true;
+  btn.classList.add('holding');
+  _sosRAF = requestAnimationFrame(sosTick);
+}
+
+function sosTick(now) {
+  if (!_sosHolding) return;
+  const p = Math.min((now - _sosT0) / SOS_MS, 1);
+  const circle = document.getElementById('sos-ring-circle');
+  if (circle) circle.style.strokeDashoffset = String(188 * (1 - p));
+  if (p < 1) { _sosRAF = requestAnimationFrame(sosTick); }
+  else { _sosHolding = false; onSosComplete(); }
+}
+
+function sosHoldCancel() {
+  if (!_sosHolding) return;
+  _sosHolding = false;
+  if (_sosRAF) { cancelAnimationFrame(_sosRAF); _sosRAF = null; }
+  const btn = document.getElementById('sos-btn');
+  btn.classList.remove('holding');
+  const circle = document.getElementById('sos-ring-circle');
+  if (circle) circle.style.strokeDashoffset = '188';
+}
+
+function onSosComplete() {
+  const btn = document.getElementById('sos-btn');
+  btn.classList.remove('holding');
+  const circle = document.getElementById('sos-ring-circle');
+  if (circle) circle.style.strokeDashoffset = '188';
+  if (S.connected && S.socket) {
+    S.socket.emit('sos', { groupId: S.groupId, name: S.name });
+  }
+  toast('קריאת מצוקה נשלחה', 'err');
+}
+
+let _sosTimeout = null;
+function showSosOverlay(senderName) {
+  const overlay = document.getElementById('sos-overlay');
+  document.getElementById('sos-overlay-sub').textContent = senderName + ' שולח/ת קריאת מצוקה!';
+  overlay.classList.remove('hidden');
+  playSosSound();
+  if (_sosTimeout) clearTimeout(_sosTimeout);
+  _sosTimeout = setTimeout(dismissSos, 6000);
+}
+
+function dismissSos() {
+  document.getElementById('sos-overlay').classList.add('hidden');
+  if (_sosTimeout) { clearTimeout(_sosTimeout); _sosTimeout = null; }
+}
+
+function playSosSound() {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const now = ctx.currentTime;
+    [0, 0.35, 0.7].forEach(offset => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(880, now + offset);
+      gain.gain.setValueAtTime(0.3, now + offset);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.28);
+      osc.start(now + offset);
+      osc.stop(now + offset + 0.3);
+    });
+  } catch {}
+}
+
+// ─────────────────────────────────────────────
+// Live hold visualization on member cards
+// ─────────────────────────────────────────────
+function safeId(name) {
+  return 'card-' + btoa(encodeURIComponent(name)).replace(/[^a-zA-Z0-9]/g,'');
+}
+
+function applyHoldToCard(name, progress, active) {
+  const cardId = safeId(name);
+  const card = document.getElementById(cardId);
+  if (!card) return;
+
+  const fill = card.querySelector('.hold-fill');
+  const ring = card.querySelector('.hold-ring circle');
+  const confirmLabel = card.querySelector('.confirming-label');
+
+  if (active) {
+    card.classList.add('confirming');
+    card.classList.remove('confirmed');
+
+    // Color: blue → green
+    const r = Math.round(lerp(31, 46, progress));
+    const g = Math.round(lerp(111, 160, progress));
+    const b = Math.round(lerp(235, 67, progress));
+    fill.classList.remove('spring-back');
+    fill.style.width = (progress * 100) + '%';
+    fill.style.background = `rgba(${r},${g},${b},0.12)`;
+
+    // Ring animation
+    if (ring) {
+      ring.style.stroke = `rgb(${r},${g},${b})`;
+      ring.style.strokeDashoffset = String(132 * (1 - progress));
+    }
+  } else {
+    // Spring back
+    card.classList.remove('confirming');
+    fill.classList.add('spring-back');
+    fill.style.width = '0';
+    fill.style.background = '';
+    if (ring) { ring.style.strokeDashoffset = '132'; }
+    setTimeout(() => fill.classList.remove('spring-back'), 400);
+  }
+}
+
+// ─────────────────────────────────────────────
+// Render members
+// ─────────────────────────────────────────────
+function updateAlertBanner(others) {
+  const ALERT_H = 2; // hours
+  const late2h = others.filter(m => {
+    if (!m.updatedAt) return true; // never confirmed
+    return (Date.now() - new Date(m.updatedAt)) / 3600000 >= ALERT_H;
+  });
+  const banner = document.getElementById('alert-banner');
+  const txt = document.getElementById('alert-banner-txt');
+  if (late2h.length === 0) {
+    banner.classList.add('hidden');
+    return;
+  }
+  const never = late2h.filter(m => !m.updatedAt).length;
+  const lateOnly = late2h.length - never;
+  let msg = '';
+  if (late2h.length === 1) {
+    msg = `${escHtml(late2h[0].name)} לא אישר/ה נוכחות ב-${ALERT_H} שעות האחרונות`;
+  } else {
+    msg = `${late2h.length} חברים לא אישרו נוכחות ב-${ALERT_H} שעות האחרונות`;
+  }
+  txt.textContent = msg;
+  banner.classList.remove('hidden', 'critical');
+  // Escalate to critical (red) if >8h or never confirmed
+  const critical = late2h.some(m => !m.updatedAt || (Date.now() - new Date(m.updatedAt)) / 3600000 >= 8);
+  if (critical) banner.classList.add('critical');
+}
+
+function renderMembers(members) {
+  const others = members.filter(m => m.name !== S.name);
+  const live  = others.filter(m => m.online !== false && m.updatedAt && (Date.now()-new Date(m.updatedAt))/60000 < 60).length;
+  const late  = others.filter(m => m.updatedAt && (Date.now()-new Date(m.updatedAt))/60000 >= 60).length;
+
+  document.getElementById('st-live').textContent  = live;
+  document.getElementById('st-late').textContent  = late;
+  document.getElementById('st-total').textContent = others.length;
+
+  updateAlertBanner(others);
+
+  const wrap = document.getElementById('member-list-wrap');
+
+  if (others.length === 0) {
+    wrap.innerHTML = `<div class="empty-list"><div class="empty-icon-big">👥</div><div class="empty-txt">אין חברים בקבוצה עדיין<br>לחץ "הזמן חבר" לשיתוף</div></div>`;
+    return;
+  }
+
+  // Detect new confirmations before re-render
+  const newlyConfirmed = new Set();
+  others.forEach(m => {
+    if (prevUpdatedAt[m.name] && m.updatedAt && m.updatedAt !== prevUpdatedAt[m.name]) {
+      newlyConfirmed.add(m.name);
+      // Clear their hold state
+      holdStates[m.name] = { progress: 0, active: false };
+    }
+    prevUpdatedAt[m.name] = m.updatedAt;
+  });
+
+  const html = `<div class="member-list">${others.map(m => {
+    const hrs    = m.updatedAt ? (Date.now() - new Date(m.updatedAt)) / 3600000 : Infinity;
+    const isOnline = m.online !== false;
+    const isGreen  = isOnline && hrs < 1;
+    const isAmber  = hrs >= 1 && hrs < 8;
+    const isRed    = hrs >= 8 || !m.updatedAt;
+    const dotClass  = !m.updatedAt ? 'dot-gone' : isGreen ? 'dot-live' : isAmber ? 'dot-late' : 'dot-gone';
+    const ringColor = !m.updatedAt ? 'var(--red)' : isGreen ? 'var(--green)' : isAmber ? 'var(--amber)' : 'var(--red)';
+    const fillR     = isGreen ? 1 : isAmber ? 0.5 : 0.15;
+    const offset    = (132 * (1 - fillR)).toFixed(1);
+    const statusTxt = !isOnline ? 'לא מחובר' : isGreen ? 'פעיל' : isAmber ? 'לא דיווח' : 'נעדר';
+    const timeTxt   = m.updatedAt ? timeAgo(m.updatedAt) : '—';
+    const cardId    = safeId(m.name);
+    const photoContent = m.photo
+      ? `<img src="${escHtml(m.photo)}" alt="">`
+      : `<span>${escHtml((m.name || '?').slice(0,2).toUpperCase())}</span>`;
+
+    const msgHtml = m.message
+      ? `<div style="font-size:11px;color:var(--text2);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:140px;">${escHtml(m.message)}</div>`
+      : '';
+    return `
+<div class="member-item" id="${cardId}" onclick="openHistorySheet('${escHtml(m.name).replace(/'/g,'\\\'')}')" style="cursor:pointer;">
+  <div class="hold-fill"></div>
+  <div class="m-avatar-wrap">
+    <div class="m-avatar">${photoContent}</div>
+    <svg viewBox="0 0 46 46">
+      <circle class="ring-bg" cx="23" cy="23" r="21"/>
+      <circle class="ring-fill" cx="23" cy="23" r="21"
+        stroke="${ringColor}" stroke-dashoffset="${offset}"/>
+    </svg>
+    <svg class="hold-ring" viewBox="0 0 46 46">
+      <circle cx="23" cy="23" r="21"/>
+    </svg>
+    <div class="m-online-dot ${dotClass}"></div>
+  </div>
+  <div class="m-info">
+    <div class="m-name">${escHtml(m.name)}</div>
+    <div class="m-sub">
+      <span>${statusTxt}</span>
+      <span class="confirming-label">מאשר נוכחות...</span>
+    </div>
+    ${msgHtml}
+  </div>
+  <div class="m-time">${timeTxt}</div>
+</div>`;
+  }).join('')}</div>`;
+
+  wrap.innerHTML = html;
+
+  // Flash newly confirmed members
+  newlyConfirmed.forEach(name => {
+    const card = document.getElementById(safeId(name));
+    if (card) {
+      card.classList.add('confirmed');
+      setTimeout(() => card.classList.remove('confirmed'), 1400);
+    }
+  });
+
+  // Re-apply any active hold states
+  Object.entries(holdStates).forEach(([name, st]) => {
+    if (st.active && st.progress > 0) {
+      applyHoldToCard(name, st.progress, true);
+    }
+  });
+}
+
+// ─────────────────────────────────────────────
+// Hold-to-confirm button
+// ─────────────────────────────────────────────
+const HOLD_MS = 1500;
+let _holdRAF = null;
+let _holdT0  = null;
+let _holding = false;
+let _lastEmit = 0;
+
+function holdStart(e) {
+  const btn = document.getElementById('hold-btn');
+  if (btn.disabled) return;
+  e.preventDefault();
+  btn.setPointerCapture(e.pointerId);
+  _holdT0 = performance.now();
+  _holding = true;
+  document.getElementById('hb-text').innerHTML =
+    'מחזיק... <span class="hb-dots"><span></span><span></span><span></span></span>';
+
+  const fill = document.getElementById('hb-fill');
+  fill.classList.remove('spring');
+
+  if (S.connected && S.socket)
+    S.socket.emit('hold_start', { groupId: S.groupId, name: S.name });
+
+  _holdRAF = requestAnimationFrame(holdTick);
+}
+
+function holdTick(now) {
+  if (!_holding) return;
+  const p = Math.min((now - _holdT0) / HOLD_MS, 1);
+  const r = Math.round(lerp(31,  46,  p));
+  const g = Math.round(lerp(111, 160, p));
+  const b = Math.round(lerp(235, 67,  p));
+  const fill = document.getElementById('hb-fill');
+  fill.style.width = (p * 100) + '%';
+  fill.style.background = `rgb(${r},${g},${b})`;
+  document.getElementById('hold-btn').style.transform = `scale(${lerp(1, 0.975, p)})`;
+
+  // Emit progress every ~80ms
+  if (S.connected && S.socket && now - _lastEmit > 80) {
+    S.socket.emit('hold_progress', { groupId: S.groupId, name: S.name, progress: p });
+    _lastEmit = now;
+  }
+
+  if (p < 1) { _holdRAF = requestAnimationFrame(holdTick); }
+  else       { _holding = false; onHoldComplete(); }
+}
+
+function holdCancel() {
+  if (!_holding) return;
+  _holding = false;
+  if (_holdRAF) { cancelAnimationFrame(_holdRAF); _holdRAF = null; }
+  const btn  = document.getElementById('hold-btn');
+  const fill = document.getElementById('hb-fill');
+  btn.style.transform = 'scale(1)';
+  fill.classList.add('spring');
+  fill.style.width = '0';
+  setTimeout(() => fill.classList.remove('spring'), 350);
+  document.getElementById('hb-text').textContent = 'לחץ והחזק לאישור נוכחות';
+  if (S.connected && S.socket)
+    S.socket.emit('hold_cancel', { groupId: S.groupId, name: S.name });
+}
+
+function onHoldComplete() {
+  const btn  = document.getElementById('hold-btn');
+  const fill = document.getElementById('hb-fill');
+  btn.style.transform = 'scale(1)';
+  btn.disabled = true;
+  btn.classList.add('pop');
+  btn.addEventListener('animationend', () => btn.classList.remove('pop'), { once: true });
+  document.getElementById('hb-text').innerHTML = '<span class="hb-spinner"></span>';
+
+  const done = () => {
+    // Fade fill back
+    fill.classList.add('spring');
+    fill.style.width = '0';
+    setTimeout(() => fill.classList.remove('spring'), 350);
+    btn.disabled = false;
+    document.getElementById('hb-text').textContent = 'לחץ והחזק לאישור נוכחות';
+    toast('נוכחות אושרה ✓', 'ok');
+  };
+
+  const msg = document.getElementById('msg-input')?.value.trim() || null;
+  if (S.connected && S.socket) {
+    S.socket.emit('ping_status', { groupId: S.groupId, name: S.name, photo: S.photo, message: msg });
+    S.lastPing = new Date().toISOString(); savePrefs(); refreshMyBadge();
+    setTimeout(done, 600);
+  } else {
+    fetch('/api/status', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ groupId: S.groupId, name: S.name, photo: S.photo, updatedAt: new Date().toISOString(), message: msg })
+    }).then(() => {
+      S.lastPing = new Date().toISOString(); savePrefs(); refreshMyBadge();
+    }).catch(() => toast('שגיאת חיבור', 'err')).finally(() => setTimeout(done, 600));
+  }
+}
+
+// ─────────────────────────────────────────────
+// Camera
+// ─────────────────────────────────────────────
+function triggerCamera(t) { S.camTarget = t; document.getElementById('file-input').click(); }
+document.getElementById('file-input').addEventListener('change', function(e) {
+  const file = e.target.files[0]; if (!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    S.photo = ev.target.result; savePrefs();
+    if (S.camTarget === 'auth') {
+      const wrap = document.getElementById('auth-thumb');
+      document.getElementById('auth-thumb-icon').style.display = 'none';
+      let img = wrap.querySelector('img');
+      if (!img) { img = document.createElement('img'); wrap.appendChild(img); }
+      img.src = S.photo;
+    } else {
+      refreshMyAvatar();
+      if (S.connected && S.socket)
+        S.socket.emit('update_photo', { groupId: S.groupId, name: S.name, photo: S.photo });
+    }
+  };
+  reader.readAsDataURL(file);
+  this.value = '';
+});
+
+// ─────────────────────────────────────────────
+// QR Modal
+// ─────────────────────────────────────────────
+function openQrModal() {
+  const url = `${location.origin}/?g=${encodeURIComponent(S.groupId)}`;
+  document.getElementById('qr-code-val').textContent = S.groupId;
+  document.getElementById('qr-img').src = `/api/qr?url=${encodeURIComponent(url)}`;
+  document.getElementById('qr-modal').classList.remove('hidden');
+}
+function closeQrModal(e) {
+  if (!e || e.target === document.getElementById('qr-modal') || e.type !== 'click' || e.target.closest('.modal-sheet'))
+    if (e && e.target.closest('.modal-sheet')) return;
+  document.getElementById('qr-modal').classList.add('hidden');
+}
+function copyInvite() {
+  const url = `${location.origin}/?g=${encodeURIComponent(S.groupId)}`;
+  navigator.clipboard.writeText(url)
+    .then(() => toast('לינק הועתק ✓', 'ok'))
+    .catch(() => toast(url, 'ok'));
+}
+
+// ─────────────────────────────────────────────
+// Helpers
+// ─────────────────────────────────────────────
+function lerp(a, b, t) { return a + (b - a) * t; }
+function timeAgo(iso) {
+  const m = Math.floor((Date.now() - new Date(iso)) / 60000);
+  if (m < 1)  return 'עכשיו';
+  if (m < 60) return `לפני ${m} דק'`;
+  const h = Math.floor(m/60);
+  if (h < 24) return `לפני ${h} שע'`;
+  return `לפני ${Math.floor(h/24)} יום`;
+}
+function escHtml(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+let _tt;
+function toast(msg, type='') {
+  const el = document.getElementById('toast');
+  el.textContent = msg; el.className = 'show' + (type ? ' '+type : '');
+  clearTimeout(_tt); _tt = setTimeout(() => el.className = '', 3000);
+}
+
+// ─────────────────────────────────────────────
+// Red Alert (Pikud HaOref)
+// ─────────────────────────────────────────────
+const ALERT_TYPES_HE = {
+  missiles:                   'צבע אדום — ירי טילים',
+  terroristInfiltration:      'כוח מחבלים',
+  earthQuake:                 'רעידת אדמה',
+  tsunami:                    'צונאמי',
+  hostileAircraftIntrusion:   'חדירת כלי טיס עוין',
+  hazardousMaterials:         'חומרים מסוכנים',
+  radiologicalEvent:          'אירוע רדיולוגי',
+  general:                    'אירוע ביטחוני',
+  newsFlash:                  'עדכון דחוף',
+};
+
+let _raTimer = null, _raCountdown = null;
+
+function showRedAlert(alert) {
+  // alert = { cities: [...], instructions: '' }
+  const cities = alert.cities || [];
+  document.getElementById('ra-sub').textContent = cities.length + ' יישובים בהתרעה';
+  document.getElementById('ra-cities').innerHTML = cities.map(c => `<div class="ra-city">${escHtml(c)}</div>`).join('');
+
+  document.getElementById('red-alert-overlay').classList.remove('hidden');
+  playRedAlertSound();
+  if (navigator.vibrate) navigator.vibrate([500,200,500,200,500,200,1000]);
+  // Auto-open radio with Kan Bet (news) during missile alert
+  radioOpenOnAlert();
+
+  // Auto-dismiss after 60s with countdown
+  let secs = 60;
+  const countEl = document.getElementById('ra-countdown');
+  countEl.textContent = `נסגר אוטומטית בעוד ${secs} שניות`;
+  if (_raCountdown) clearInterval(_raCountdown);
+  _raCountdown = setInterval(() => {
+    secs--;
+    if (secs <= 0) { dismissRedAlert(); }
+    else { countEl.textContent = `נסגר אוטומטית בעוד ${secs} שניות`; }
+  }, 1000);
+}
+
+function dismissRedAlert() {
+  document.getElementById('red-alert-overlay').classList.add('hidden');
+  if (_raCountdown) { clearInterval(_raCountdown); _raCountdown = null; }
+}
+
+function confirmSafeFromAlert(e) {
+  e.stopPropagation(); // don't bubble to overlay onclick
+  dismissRedAlert();
+  // Auto-confirm status with a message
+  const msg = '🛡️ בממ"ד — בסדר';
+  if (S.connected && S.socket) {
+    S.socket.emit('ping_status', { groupId: S.groupId, name: S.name, photo: S.photo, message: msg });
+    S.lastPing = new Date().toISOString(); savePrefs(); refreshMyBadge();
+    toast('נוכחות אושרה ✓', 'ok');
+  }
+}
+
+function playRedAlertSound() {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    // Rising siren wail
+    const osc  = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.type = 'sawtooth';
+    const now = ctx.currentTime;
+    osc.frequency.setValueAtTime(400,  now);
+    osc.frequency.linearRampToValueAtTime(900, now + 1.2);
+    osc.frequency.linearRampToValueAtTime(400, now + 2.4);
+    osc.frequency.linearRampToValueAtTime(900, now + 3.6);
+    gain.gain.setValueAtTime(0.25, now);
+    gain.gain.setValueAtTime(0.25, now + 3.5);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 3.8);
+    osc.start(now);
+    osc.stop(now + 4);
+  } catch {}
+}
+
+// ─────────────────────────────────────────────
+// History Sheet
+// ─────────────────────────────────────────────
+async function openHistorySheet(name) {
+  document.getElementById('history-title').textContent = 'היסטוריה — ' + name;
+  document.getElementById('history-list-wrap').innerHTML = '<div class="history-empty">טוען...</div>';
+  document.getElementById('history-sheet-bg').classList.remove('hidden');
+
+  try {
+    const rows = await fetch(`/api/history?groupId=${encodeURIComponent(S.groupId)}&name=${encodeURIComponent(name)}`).then(r => r.json());
+    const wrap = document.getElementById('history-list-wrap');
+    if (!rows.length) {
+      wrap.innerHTML = '<div class="history-empty">אין היסטוריה עדיין</div>';
+      return;
+    }
+    wrap.className = 'history-list';
+    wrap.innerHTML = rows.map(r => `
+      <div class="history-row">
+        <span class="history-msg${r.message ? '' : ' empty'}">${r.message ? escHtml(r.message) : 'אישור נוכחות'}</span>
+        <span class="history-time">${timeAgo(r.confirmedAt)}</span>
+      </div>`).join('');
+  } catch {
+    document.getElementById('history-list-wrap').innerHTML = '<div class="history-empty">שגיאה בטעינה</div>';
+  }
+}
+
+function closeHistorySheet(e) {
+  if (e && e.target !== document.getElementById('history-sheet-bg')) return;
+  document.getElementById('history-sheet-bg').classList.add('hidden');
+}
+
+// ─────────────────────────────────────────────
+// Push Notifications
+// ─────────────────────────────────────────────
+async function setupPushNotifications() {
+  if (!('serviceWorker' in navigator) || !('PushManager' in window)) return;
+  if (Notification.permission === 'denied') return;
+
+  try {
+    // Get VAPID public key
+    const { publicKey } = await fetch('/api/push/vapid-key').then(r => r.json());
+    if (!publicKey) return;
+
+    // Request permission (only if not yet granted)
+    let perm = Notification.permission;
+    if (perm === 'default') {
+      perm = await Notification.requestPermission();
+    }
+    if (perm !== 'granted') return;
+
+    // Subscribe
+    const reg = await navigator.serviceWorker.ready;
+    const existing = await reg.pushManager.getSubscription();
+    let sub = existing;
+    if (!sub) {
+      sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(publicKey),
+      });
+    }
+
+    // Send subscription to server
+    await fetch('/api/push/subscribe', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ groupId: S.groupId, name: S.name, subscription: sub.toJSON() }),
+    });
+  } catch (err) {
+    console.warn('Push setup failed:', err);
+  }
+}
+
+function urlBase64ToUint8Array(base64String) {
+  const padding = '='.repeat((4 - base64String.length % 4) % 4);
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const raw = atob(base64);
+  return Uint8Array.from([...raw].map(c => c.charCodeAt(0)));
+}
+
+// ─────────────────────────────────────────────
+// Radio Player
+// ─────────────────────────────────────────────
+const RADIO_STNS = [
+  { name: 'כאן ב׳', url: 'https://kanlivep2event-i.akamaihd.net/hls/live/749624/749624/kanbet_mp3/chunklist.m3u8' },
+  { name: 'כאן ג׳', url: 'http://radiocast-rr-d.vidnt.com/ipbc_IPBCgimmelLAM' },
+  { name: 'גל"צ',   url: 'http://glzwizzlv.bynetcdn.com/glglz_mp3' },
+];
+
+const _r = { audio: null, hls: null, playing: false, idx: 0, inited: false };
+
+function radioInit() {
+  if (_r.inited) return;
+  _r.inited = true;
+  _r.audio = new Audio();
+  _r.audio.addEventListener('playing', () => {
+    radioSetStatus('🔴 שידור חי');
+    document.getElementById('r-play-btn').textContent = '⏹';
+  });
+  _r.audio.addEventListener('waiting', () => radioSetStatus('מתחבר...'));
+  _r.audio.addEventListener('stalled', () => radioSetStatus('טוען...'));
+  _r.audio.addEventListener('error',   () => {
+    radioSetStatus('⚠ שגיאה — נסה תחנה אחרת');
+    document.getElementById('r-play-btn').textContent = '▶';
+    _r.playing = false;
+  });
+  const wrap = document.getElementById('r-stns');
+  if (wrap) wrap.innerHTML = RADIO_STNS.map((s, i) =>
+    `<button class="r-stn${i===0?' active':''}" onclick="radioSelStn(${i})">${escHtml(s.name)}</button>`
+  ).join('');
+}
+
+function radioSelStn(i) {
+  _r.idx = i;
+  document.querySelectorAll('.r-stn').forEach((b, j) => b.classList.toggle('active', j === i));
+  if (_r.playing) radioPlay();
+}
+
+function radioPlay() {
+  radioInit();
+  radioStop(true);
+  const stn = RADIO_STNS[_r.idx];
+  radioSetStatus('מתחבר...');
+  _r.playing = true;
+  document.getElementById('r-play-btn').textContent = '⏹';
+
+  const isHls = stn.url.includes('.m3u8');
+  const nativeHls = _r.audio.canPlayType('application/vnd.apple.mpegurl');
+  if (isHls && !nativeHls) {
+    loadHlsJs(() => {
+      if (window.Hls && Hls.isSupported()) {
+        _r.hls = new Hls({ maxBufferLength: 10 });
+        _r.hls.loadSource(stn.url);
+        _r.hls.attachMedia(_r.audio);
+        _r.hls.on(Hls.Events.MANIFEST_PARSED, () => {
+          _r.audio.play().catch(() => radioSetStatus('לחץ ▶ לנגן'));
+        });
+        _r.hls.on(Hls.Events.ERROR, (_, d) => { if (d.fatal) radioSetStatus('⚠ שגיאת חיבור'); });
+      } else { radioSetStatus('⚠ לא נתמך'); _r.playing = false; }
+    });
+  } else {
+    _r.audio.src = stn.url;
+    _r.audio.play().catch(() => radioSetStatus('לחץ ▶ לנגן'));
+  }
+}
+
+function radioStop(keepState) {
+  if (_r.hls) { _r.hls.destroy(); _r.hls = null; }
+  if (_r.audio) { _r.audio.pause(); _r.audio.removeAttribute('src'); _r.audio.load(); }
+  if (!keepState) {
+    _r.playing = false;
+    const btn = document.getElementById('r-play-btn');
+    if (btn) btn.textContent = '▶';
+    radioSetStatus('');
+  }
+}
+
+function radioPlayToggle() {
+  if (_r.playing) radioStop(); else radioPlay();
+}
+
+function radioToggle() {
+  const bar = document.getElementById('radio-bar');
+  if (bar.classList.contains('hidden')) {
+    radioInit();
+    bar.classList.remove('hidden');
+  } else {
+    radioStop();
+    bar.classList.add('hidden');
+  }
+}
+
+function radioClose() {
+  radioStop();
+  document.getElementById('radio-bar').classList.add('hidden');
+}
+
+function radioOpenOnAlert() {
+  radioInit();
+  document.getElementById('radio-bar').classList.remove('hidden');
+  _r.idx = 0;
+  document.querySelectorAll('.r-stn').forEach((b, i) => b.classList.toggle('active', i === 0));
+  radioPlay();
+}
+
+function radioSetStatus(msg) {
+  const el = document.getElementById('r-status');
+  if (el) el.textContent = msg;
+}
+
+let _hlsLoading = false, _hlsCbs = [];
+function loadHlsJs(cb) {
+  if (window.Hls) { cb(); return; }
+  _hlsCbs.push(cb);
+  if (_hlsLoading) return;
+  _hlsLoading = true;
+  const s = document.createElement('script');
+  s.src = 'https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js';
+  s.onload = () => { _hlsCbs.forEach(f => f()); _hlsCbs = []; };
+  document.head.appendChild(s);
+}
+
+// ─────────────────────────────────────────────
+// Init
+// ─────────────────────────────────────────────
+loadPrefs();
+
+// URL group param + creator auto-join
+const _urlParams = new URLSearchParams(location.search);
+const _gParam = _urlParams.get('g');
+const _creatorParam = _urlParams.get('creator');
+
+if (_gParam && _creatorParam) {
+  // Creator auto-join: both params required to prevent accidental entry from shared link
+  S.name = _creatorParam;
+  S.groupId = _gParam.toUpperCase();
+  savePrefs();
+  enterMain();
+} else {
+  if (_gParam) {
+    document.getElementById('auth-code').value = _gParam;
+    const mj = document.getElementById('manual-join');
+    mj.style.display = 'flex'; mj.style.flexDirection = 'column';
+  }
+  if (S.name) document.getElementById('auth-name').value = S.name;
+
+  if (S.name && S.groupId) enterMain();
+  else showScreen('screen-auth');
+}
+
+// Load jsQR lazily
+const _s = document.createElement('script');
+_s.src = 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js';
+document.head.appendChild(_s);
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(()=>{});
+</script>
+</body>
+</html>

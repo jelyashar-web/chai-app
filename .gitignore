@@ -1,0 +1,28 @@
+# Dependencies
+node_modules/
+.npm/
+
+# Database (contains real user data)
+*.db
+*.sqlite
+*.sqlite3
+
+# Secrets
+vapid.json
+.env
+.env.*
+*.key
+*.pem
+
+# Logs
+*.log
+npm-debug.log*
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.swp

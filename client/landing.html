@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1f6feb">
+  <title>חי — מערכת ניטור נוכחות</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg:      #0d1117;
+      --surface: #161b22;
+      --card:    #1c2128;
+      --border:  #21262d;
+      --border2: #30363d;
+      --accent:  #1f6feb;
+      --accent2: #1a56c4;
+      --green:   #2ea043;
+      --text:    #c9d1d9;
+      --text2:   #8b949e;
+      --text3:   #484f58;
+      --radius:  6px;
+      --radius2: 12px;
+    }
+    html, body {
+      height: 100%; background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, 'Segoe UI', system-ui, Arial, sans-serif;
+      font-size: 14px; line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    /* ── Bubble stage ── */
+    .bubble-stage {
+      position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 0;
+    }
+
+    .bubble {
+      position: absolute;
+      display: flex; flex-direction: column; align-items: center; gap: 4px;
+      animation: bubbleFloat 4s ease-in-out infinite;
+      opacity: 0.55;
+      user-select: none;
+    }
+    .bubble .bbl-icon { font-size: 32px; line-height: 1; }
+    .bubble .bbl-lbl  { font-size: 11px; color: var(--text2); font-weight: 500; }
+
+    @keyframes bubbleFloat {
+      0%   { transform: translateY(0) scale(1); }
+      50%  { transform: translateY(-16px) scale(1.04); }
+      100% { transform: translateY(0) scale(1); }
+    }
+
+    /* Staggered delays + positions */
+    .bubble:nth-child(1) { top: 12%; left: 8%;  animation-duration: 3.8s; animation-delay: 0s; }
+    .bubble:nth-child(2) { top: 20%; right: 9%; animation-duration: 4.4s; animation-delay: 0.9s; }
+    .bubble:nth-child(3) { top: 60%; left: 6%;  animation-duration: 4.1s; animation-delay: 1.7s; }
+    .bubble:nth-child(4) { top: 55%; right: 7%; animation-duration: 3.6s; animation-delay: 2.6s; }
+    .bubble:nth-child(5) { top: 35%; left: 14%; animation-duration: 5.0s; animation-delay: 0.4s; }
+    .bubble:nth-child(6) { top: 75%; left: 20%; animation-duration: 4.7s; animation-delay: 1.3s; }
+    .bubble:nth-child(7) { top: 40%; right: 15%;animation-duration: 3.9s; animation-delay: 2.1s; }
+    .bubble:nth-child(8) { top: 80%; right: 18%;animation-duration: 4.3s; animation-delay: 0.6s; }
+
+    /* ── Hero ── */
+    .hero {
+      position: relative; z-index: 1;
+      min-height: 100dvh;
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      padding: 60px 24px 120px;
+      text-align: center;
+      gap: 20px;
+    }
+    .hero-logo {
+      width: 68px; height: 68px; border-radius: 18px;
+      background: var(--accent); color: #fff;
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 800; font-size: 24px; letter-spacing: -1px;
+      box-shadow: 0 8px 32px rgba(31,111,235,0.35);
+    }
+    .hero-title {
+      font-size: 32px; font-weight: 800; letter-spacing: -0.5px;
+      line-height: 1.2;
+    }
+    .hero-title span { color: var(--accent); }
+    .hero-sub {
+      font-size: 15px; color: var(--text2); line-height: 1.7;
+      max-width: 320px;
+    }
+
+    /* Use case pills */
+    .use-pills {
+      display: flex; flex-wrap: wrap; gap: 8px; justify-content: center;
+      max-width: 340px;
+    }
+    .use-pill {
+      display: flex; align-items: center; gap: 5px;
+      padding: 5px 12px; border-radius: 20px;
+      background: var(--surface); border: 1px solid var(--border2);
+      font-size: 12px; color: var(--text2);
+    }
+
+    .cta-btn {
+      padding: 14px 36px;
+      background: var(--accent); color: #fff;
+      border: none; border-radius: var(--radius2);
+      font-size: 17px; font-weight: 700; font-family: inherit;
+      cursor: pointer; letter-spacing: -0.2px;
+      box-shadow: 0 6px 24px rgba(31,111,235,0.4);
+      transition: background 0.15s, transform 0.1s, box-shadow 0.15s;
+      direction: rtl;
+    }
+    .cta-btn:hover  { background: var(--accent2); box-shadow: 0 8px 28px rgba(31,111,235,0.5); }
+    .cta-btn:active { transform: scale(0.97); }
+
+    .hero-footer-note {
+      font-size: 12px; color: var(--text3);
+    }
+
+    /* ── Bottom sheet modal ── */
+    .sheet-bg {
+      position: fixed; inset: 0; z-index: 100;
+      background: rgba(0,0,0,0.65);
+      display: flex; align-items: flex-end;
+      opacity: 0; pointer-events: none;
+      transition: opacity 0.25s;
+    }
+    .sheet-bg.open { opacity: 1; pointer-events: all; }
+
+    .sheet {
+      width: 100%; max-height: 92dvh;
+      background: var(--surface);
+      border-radius: 18px 18px 0 0;
+      border-top: 1px solid var(--border);
+      overflow-y: auto;
+      transform: translateY(100%);
+      transition: transform 0.3s cubic-bezier(0.32, 0.72, 0, 1);
+      padding: 0 0 env(safe-area-inset-bottom, 0px);
+    }
+    .sheet-bg.open .sheet { transform: translateY(0); }
+
+    .sheet-handle {
+      width: 36px; height: 4px; border-radius: 2px;
+      background: var(--border2); margin: 12px auto 0;
+    }
+
+    .sheet-title {
+      font-size: 17px; font-weight: 700; padding: 16px 22px 6px;
+      text-align: center;
+    }
+    .sheet-sub {
+      font-size: 12px; color: var(--text2);
+      padding: 0 22px 16px; text-align: center;
+    }
+
+    .sheet-body {
+      padding: 0 18px 24px;
+      display: flex; flex-direction: column; gap: 14px;
+    }
+
+    .field { display: flex; flex-direction: column; gap: 5px; }
+    .field-lbl { font-size: 12px; font-weight: 500; color: var(--text2); }
+    .field-inp {
+      padding: 9px 12px; width: 100%;
+      background: var(--bg); border: 1px solid var(--border2);
+      border-radius: var(--radius); color: var(--text);
+      font-size: 14px; font-family: inherit; direction: rtl;
+      outline: none; transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    .field-inp:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(31,111,235,0.12); }
+    .field-inp::placeholder { color: var(--text3); }
+    select.field-inp { cursor: pointer; }
+
+    .field-row {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
+    }
+
+    .toggle-row {
+      display: flex; align-items: center; justify-content: space-between;
+      background: var(--bg); border: 1px solid var(--border2);
+      border-radius: var(--radius); padding: 10px 14px;
+    }
+    .toggle-lbl { font-size: 13px; }
+    .toggle-lbl-sub { font-size: 11px; color: var(--text2); margin-top: 1px; }
+
+    /* iOS-style toggle */
+    .toggle { position: relative; display: inline-block; width: 42px; height: 24px; flex-shrink: 0; }
+    .toggle input { opacity: 0; width: 0; height: 0; }
+    .toggle-slider {
+      position: absolute; inset: 0;
+      background: var(--border2); border-radius: 24px;
+      cursor: pointer; transition: background 0.2s;
+    }
+    .toggle-slider:before {
+      content: ''; position: absolute;
+      width: 18px; height: 18px; border-radius: 50%;
+      background: #fff; left: 3px; top: 3px;
+      transition: transform 0.2s;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.3);
+    }
+    .toggle input:checked + .toggle-slider { background: var(--accent); }
+    .toggle input:checked + .toggle-slider:before { transform: translateX(18px); }
+
+    .btn-create {
+      width: 100%; padding: 13px;
+      background: var(--accent); color: #fff;
+      border: none; border-radius: var(--radius);
+      font-size: 16px; font-weight: 700; font-family: inherit;
+      cursor: pointer; transition: background 0.15s;
+      margin-top: 4px;
+    }
+    .btn-create:hover { background: var(--accent2); }
+    .btn-create:disabled { opacity: 0.5; cursor: default; }
+
+    .error-msg {
+      font-size: 12px; color: #f85149; text-align: center;
+      display: none;
+    }
+    .error-msg.show { display: block; }
+  </style>
+</head>
+<body>
+
+<!-- Floating bubbles -->
+<div class="bubble-stage">
+  <div class="bubble"><div class="bbl-icon">🥾</div><div class="bbl-lbl">מטיילים</div></div>
+  <div class="bubble"><div class="bbl-icon">👨‍👩‍👧</div><div class="bbl-lbl">משפחה</div></div>
+  <div class="bubble"><div class="bbl-icon">👮</div><div class="bbl-lbl">ביטחון</div></div>
+  <div class="bubble"><div class="bbl-icon">🪖</div><div class="bbl-lbl">צבאי</div></div>
+  <div class="bubble"><div class="bbl-icon">🏗️</div><div class="bbl-lbl">עבודה</div></div>
+  <div class="bubble"><div class="bbl-icon">🎒</div><div class="bbl-lbl">קמפינג</div></div>
+  <div class="bubble"><div class="bbl-icon">🏫</div><div class="bbl-lbl">שיעור שדה</div></div>
+  <div class="bubble"><div class="bbl-icon">🚁</div><div class="bbl-lbl">חילוץ</div></div>
+</div>
+
+<!-- Hero -->
+<div class="hero">
+  <div class="hero-logo">חי</div>
+
+  <div>
+    <div class="hero-title">מיהו <span>חי</span>?<br>תדע תמיד.</div>
+    <div class="hero-sub" style="margin-top:10px;">
+      הקב׳ שלך מאשרים נוכחות בלחיצה.<br>
+      שתיקה — היא המסר.
+    </div>
+  </div>
+
+  <div class="use-pills">
+    <div class="use-pill">🥾 מסלולי טיול</div>
+    <div class="use-pill">👨‍👩‍👧 משפחה</div>
+    <div class="use-pill">👮 אנשי ביטחון</div>
+    <div class="use-pill">🪖 יחידות קרב</div>
+    <div class="use-pill">🏗️ אתרי עבודה</div>
+    <div class="use-pill">🎒 מחנות קיץ</div>
+  </div>
+
+  <button class="cta-btn" onclick="openSheet()">צור קבוצה ←</button>
+
+  <div class="hero-footer-note">ללא הרשמה · בחינם · עובד בממ"ד</div>
+</div>
+
+<!-- Group Creation Modal -->
+<div class="sheet-bg" id="sheet-bg" onclick="onSheetBgClick(event)">
+  <div class="sheet" id="sheet">
+    <div class="sheet-handle"></div>
+    <div class="sheet-title">צור קבוצה חדשה</div>
+    <div class="sheet-sub">הגדר את ה"פרוטוקול נוכחות" של הקבוצה</div>
+
+    <div class="sheet-body">
+
+      <div class="field">
+        <div class="field-lbl">שם הקבוצה</div>
+        <input class="field-inp" id="g-name" placeholder="לדוגמה: משפחה - טיול הגליל" maxlength="40" autocomplete="off">
+      </div>
+
+      <div class="field">
+        <div class="field-lbl">קטגוריה</div>
+        <select class="field-inp" id="g-category">
+          <option value="">בחר קטגוריה...</option>
+          <option value="hiking">🥾 טיול / מסע</option>
+          <option value="family">👨‍👩‍👧 משפחה</option>
+          <option value="security">👮 ביטחון / שמירה</option>
+          <option value="military">🪖 צבאי / מבצעי</option>
+          <option value="work">🏗️ עבודה / אתר</option>
+          <option value="school">🏫 שדה / קייטנה</option>
+          <option value="other">אחר</option>
+        </select>
+      </div>
+
+      <div class="field-row">
+        <div class="field">
+          <div class="field-lbl">פינג כל (דקות)</div>
+          <input class="field-inp" id="g-interval" type="number" min="1" max="1440" value="60"
+            placeholder="60" style="direction:ltr;text-align:center;">
+        </div>
+        <div class="field">
+          <div class="field-lbl">מקסימום החמצות</div>
+          <input class="field-inp" id="g-maxmissed" type="number" min="1" max="20" value="3"
+            placeholder="3" style="direction:ltr;text-align:center;">
+        </div>
+      </div>
+
+      <div class="toggle-row">
+        <div>
+          <div class="toggle-lbl">אישור הצטרפות</div>
+          <div class="toggle-lbl-sub">בעל הקבוצה יאשר כל חבר חדש</div>
+        </div>
+        <label class="toggle">
+          <input type="checkbox" id="g-approval">
+          <span class="toggle-slider"></span>
+        </label>
+      </div>
+
+      <div class="field">
+        <div class="field-lbl">שמך (כפותח הקבוצה)</div>
+        <input class="field-inp" id="g-creator" placeholder="הכנס שם" maxlength="30" autocomplete="off">
+      </div>
+
+      <div class="error-msg" id="g-error">נא למלא שם קבוצה ושמך</div>
+
+      <button class="btn-create" id="g-submit-btn" onclick="submitCreateGroup()">
+        צור קבוצה →
+      </button>
+
+    </div>
+  </div>
+</div>
+
+<script>
+'use strict';
+
+function openSheet() {
+  document.getElementById('sheet-bg').classList.add('open');
+}
+
+function closeSheet() {
+  document.getElementById('sheet-bg').classList.remove('open');
+}
+
+function onSheetBgClick(e) {
+  if (e.target === document.getElementById('sheet-bg')) closeSheet();
+}
+
+async function submitCreateGroup() {
+  const name     = document.getElementById('g-name').value.trim();
+  const creator  = document.getElementById('g-creator').value.trim();
+  const category = document.getElementById('g-category').value;
+  const interval = parseInt(document.getElementById('g-interval').value) || 60;
+  const maxMissed= parseInt(document.getElementById('g-maxmissed').value) || 3;
+  const approval = document.getElementById('g-approval').checked;
+  const errEl    = document.getElementById('g-error');
+  const btn      = document.getElementById('g-submit-btn');
+
+  if (!name || !creator) {
+    errEl.classList.add('show');
+    return;
+  }
+  errEl.classList.remove('show');
+  btn.disabled = true;
+  btn.textContent = 'יוצר...';
+
+  try {
+    const res = await fetch('/api/create-group', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name, category, pingInterval: interval, maxMissed,
+        approvalRequired: approval, creatorName: creator,
+      }),
+    }).then(r => r.json());
+
+    if (res.ok && res.code) {
+      window.location.href = `/?g=${encodeURIComponent(res.code)}&creator=${encodeURIComponent(creator)}`;
+    } else {
+      throw new Error('server error');
+    }
+  } catch {
+    btn.disabled = false;
+    btn.textContent = 'צור קבוצה →';
+    errEl.textContent = 'שגיאה — נסה שוב';
+    errEl.classList.add('show');
+  }
+}
+</script>
+</body>
+</html>
