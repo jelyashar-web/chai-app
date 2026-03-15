@@ -68,6 +68,13 @@ db.exec(`
 // Safe migration: add message column if missing (older DB)
 try { db.exec(`ALTER TABLE members ADD COLUMN message TEXT`); } catch {}
 
+// Cleanup orphaned pending_members on startup (older than 24h)
+const orphanedDeleted = db.prepare(
+  `DELETE FROM pending_members WHERE requestedAt < datetime('now', '-24 hours')`
+).run();
+if (orphanedDeleted.changes > 0)
+  console.log(`✓ Cleaned ${orphanedDeleted.changes} orphaned pending member(s)`);
+
 const stmtUpsertMember = db.prepare(`
   INSERT INTO members (groupId, name, photo, updatedAt, online, message)
   VALUES (@groupId, @name, @photo, @updatedAt, @online, @message)
@@ -230,6 +237,15 @@ function runGroupReminders() {
   }
 }
 setInterval(runGroupReminders, 60 * 1000);
+
+// ── History trim (hourly batch — off hot path) ──
+function runHistoryTrim() {
+  const members = db.prepare('SELECT DISTINCT groupId, name FROM history').all();
+  for (const { groupId, name } of members) {
+    stmtTrimHistory.run({ groupId, name });
+  }
+}
+setInterval(runHistoryTrim, 60 * 60 * 1000);
 
 // ── REST API ──
 app.get('/api/new-group', (req, res) => {
@@ -405,9 +421,7 @@ io.on('connection', (socket) => {
     const member = { name, updatedAt: ts, photo: photo || ex.photo || null, online: true, message: msg };
     groups[groupId][name] = member;
     stmtSetUpdatedAt.run({ updatedAt: ts, message: msg, groupId, name });
-    // Insert history row + trim
     stmtInsertHistory.run({ groupId, name, message: msg, confirmedAt: ts });
-    stmtTrimHistory.run({ groupId, name });
     io.to(groupId).emit('group_update', getGroupMembers(groupId));
     socket.emit('ping_ack', { ok: true, ts });
   });

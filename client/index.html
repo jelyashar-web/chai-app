@@ -934,7 +934,8 @@ function loadPrefs() {
   S.name    = localStorage.getItem('c_name')  || '';
   S.groupId = localStorage.getItem('c_group') || '';
   S.photo   = localStorage.getItem('c_photo') || null;
-  S.lastPing= localStorage.getItem('c_ping')  || null;
+  const lp  = localStorage.getItem('c_ping');
+  S.lastPing = (lp && !isNaN(new Date(lp).getTime())) ? lp : null;
 }
 function savePrefs() {
   localStorage.setItem('c_name',  S.name);
@@ -1855,9 +1856,9 @@ function urlBase64ToUint8Array(base64String) {
 // Radio Player
 // ─────────────────────────────────────────────
 const RADIO_STNS = [
-  { name: 'כאן ב׳', url: 'https://kanlivep2event-i.akamaihd.net/hls/live/749624/749624/kanbet_mp3/chunklist.m3u8' },
-  { name: 'כאן ג׳', url: 'http://radiocast-rr-d.vidnt.com/ipbc_IPBCgimmelLAM' },
-  { name: 'גל"צ',   url: 'http://glzwizzlv.bynetcdn.com/glglz_mp3' },
+  { name: 'כאן ב׳',  url: 'https://kanliveicy.media.kan.org.il/icy/kanbet_mp3' },
+  { name: 'כאן ג׳',  url: 'https://kanliveicy.media.kan.org.il/icy/kangimmel_mp3' },
+  { name: 'גלגלצ',  url: 'https://glzicylv01.bynetcdn.com/glglz_mp3' },
 ];
 
 const _r = { audio: null, hls: null, playing: false, idx: 0, inited: false };
@@ -1984,11 +1985,22 @@ const _gParam = _urlParams.get('g');
 const _creatorParam = _urlParams.get('creator');
 
 if (_gParam && _creatorParam) {
-  // Creator auto-join: both params required to prevent accidental entry from shared link
-  S.name = _creatorParam;
-  S.groupId = _gParam.toUpperCase();
-  savePrefs();
-  enterMain();
+  // Creator auto-join: only enter automatically if this device already has the creator's name stored.
+  // Prevents URL-sharing hijack: if someone else opens the link they get the auth screen pre-filled.
+  if (S.name === _creatorParam) {
+    S.groupId = _gParam.toUpperCase();
+    savePrefs();
+    enterMain();
+  } else {
+    // Pre-fill group code + creator name for the recipient, but require manual confirm
+    S.groupId = _gParam.toUpperCase();
+    document.getElementById('auth-code').value = _gParam;
+    if (!S.name) document.getElementById('auth-name').value = '';
+    const mj = document.getElementById('manual-join');
+    mj.style.display = 'flex'; mj.style.flexDirection = 'column';
+    if (S.name) document.getElementById('auth-name').value = S.name;
+    showScreen('screen-auth');
+  }
 } else {
   if (_gParam) {
     document.getElementById('auth-code').value = _gParam;

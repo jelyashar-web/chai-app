@@ -145,19 +145,19 @@
 ## 🐛 לתקן — Bugs & Tech Debt
 
 ### קריטי
-- [ ] **pikud-haoref-api חסר ב-package.json** ✅ תוקן בגרסה זו — נוסף לdependencies
-- [ ] **Creator URL leak** — `/?g=CODE&creator=NAME` אם משתף ב-WhatsApp → כל מי שיפתח ייכנס בשם של הבעלים. **Fix:** בדוק אם השם כבר קיים בקבוצה — אם כן, דרוש אישור
-- [ ] **pending_members orphan rows** — אחרי server restart, rows ב-`pending_members` ש-socket כבר לא קיים לא נוקו. **Fix:** cleanup pending_members שנוצרו לפני יותר מ-24 שעות
+- [x] **pikud-haoref-api חסר ב-package.json** — נוסף ל-dependencies
+- [x] **Creator URL leak** — `/?g=CODE&creator=NAME` לא מכניס אוטומטית אלא אם `S.name === _creatorParam` (אותו מכשיר שיצר)
+- [x] **pending_members orphan rows** — cleanup rows ישנות מ-24+ שעות בכל startup
 
 ### בינוני
-- [ ] **Radio streams HTTP** — כמה streams הם `http://` וייכשלו על HTTPS page (mixed content). **Fix:** כל הסטרימים צריכים HTTPS או proxy דרך השרת
-- [ ] **History trim race** — `stmtTrimHistory` רץ אחרי כל `ping_status`, יכול להיות slow על DB גדול. **Fix:** batch trim כל שעה
-- [ ] **Galatz closure** — גל"צ הפסיק שידורים ב-1 מרץ 2026 לפי דיווחים. **Fix:** החלף ב-ICY/Kan Reshet Bet (הכי מהיר לאישור)
+- [x] **Radio streams HTTP** — כל הסטרימים הוחלפו ל-HTTPS (kanliveicy.media.kan.org.il + bynetcdn.com)
+- [x] **History trim race** — `stmtTrimHistory` הוסר מ-hot path; batch trim כל שעה
+- [x] **Galatz closure** — הוחלף ב-גלגלצ HTTPS (`glzicylv01.bynetcdn.com/glglz_mp3`)
 - [ ] **QR library CDN** — jsQR נטען מ-CDN בכל פעם. **Fix:** bundle locally
-- [ ] **`S.lastPing` is a string** — `new Date(S.lastPing)` יכול להיכשל אם הערך corrupted. **Fix:** validate before `new Date()`
+- [x] **`S.lastPing` is a string** — validate ב-`loadPrefs()` לפני שמירה ב-state
 
 ### קוסמטי / DX
-- [ ] **`package.json` name field** — עדיין "ticme-server", שנה ל-"chai-server"
+- [x] **`package.json` name field** — שונה ל-"chai-server"
 - [ ] **`server.js` — DB path** — `path.join(__dirname, 'chai.db')` נשאר מהישן, אוקיי אבל מוזר בmonorepo
 - [ ] **Console logs** — להמיר ל-structured logging (morgan / winston) לפרודקשן
 - [ ] **Socket.io CORS** — `origin: '*'` — לנעול לפרודקשן
